@@ -7,16 +7,17 @@
 <div class=row><h1 id=title>Search visibility</h1><select id=mode class=push aria-label="Research tool"></select></div>
 <form id=search>
 <div class="row inputs">
-<label id=abox><b>A</b><input aria-label="Website A" id=a placeholder="Website URL" required></label>
-<button id=swap type=button title="Swap domains">⇄</button>
-<label id=bbox><b>B</b><input aria-label="Website B" id=b placeholder="Compare another website"></label>
+<label id=abox><b id=siteBadge hidden>A</b><input aria-label="Website URL" id=a placeholder="Website URL" required></label>
+<button type=button id=compare aria-expanded="false" aria-controls="bbox">+ Compare sites</button>
+<button hidden id=swap type=button title="Swap domains">⇄</button>
+<label hidden id=bbox><b>B</b><input aria-label="Website B" id=b placeholder="Competitor URL"></label>
 <label id=querybox hidden><input aria-label="Keyword" id=query placeholder="Search keyword"></label>
 <label id=citybox hidden><input aria-label="Maps location" id=city value="Bakersfield,California,United States"></label>
 <select id=market aria-label=Market><option value=2840>US · English</option><option value=2124>CA · English</option><option value=2826>UK · English</option><option value=2036>AU · English</option></select>
 <select id=platform hidden aria-label="AI engine"><option value=google>Google AI Overviews</option><option value=chat_gpt>ChatGPT</option></select>
 <button class=blue id=run>⌕ &nbsp; Review cost</button>
 </div>
-<div class="row low"><select id=limit aria-label="Rows per domain and channel"><option value=all>All keywords</option><option value=100>Top 100</option><option value=250>Top 250</option><option value=500>Top 500</option><option value=1000>Top 1,000</option><option value=5000>Top 5,000</option><option value=10000>Top 10,000</option><option value=custom>Custom</option></select><select id=channel aria-label=Channels><option value=both>Organic + paid</option><option value=organic>Organic</option><option value=paid>Paid</option><option value=lost>Lost organic</option></select><input id=custom type=number min=1 max=10000000 placeholder="Rows per channel" hidden><input id=pages aria-label="Crawl page limit" type=number min=1 max=100000 value=100 hidden><input id=from type=date hidden><input id=to type=date hidden><input id=brand placeholder="Optional brand" hidden><input id=business placeholder="Your business name" hidden><select id=project aria-label="Project"></select><button type=button id=schedule hidden>Schedule</button><span id=hint></span><strong class=push id=estimate></strong></div>
+<div class="row low"><select id=limit aria-label="Rows per domain and channel"><option value=all>All keywords</option><option value=100>Top 100</option><option value=250>Top 250</option><option value=500>Top 500</option><option value=1000>Top 1,000</option><option value=5000>Top 5,000</option><option value=10000>Top 10,000</option><option value=custom>Custom</option></select><select id=channel aria-label=Channels><option value=both>Organic + paid</option><option value=organic selected>Organic</option><option value=paid>Paid</option><option value=lost>Lost organic</option></select><input id=custom type=number min=1 max=10000000 placeholder="Rows per channel" hidden><input id=pages aria-label="Crawl page limit" type=number min=1 max=100000 value=100 hidden><input id=from type=date hidden><input id=to type=date hidden><input id=brand placeholder="Optional brand" hidden><input id=business placeholder="Your business name" hidden><select id=project aria-label="Project"></select><button type=button id=schedule hidden>Schedule</button><span id=hint></span><strong class=push id=estimate></strong></div>
 </form>
 </section>
 <div id=info class=row role=status></div><div id=error role=alert></div>

@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id),v=id=>$(id).value,esc=x=>String(x??'').r
 const num=x=>x==null?'—':typeof x==='number'?x.toLocaleString('en-US',{maximumFractionDigits:2}):esc(x)
 const money=n=>n==null?'—':'$'+(Number(n)/1e6).toFixed(6).replace(/0{1,3}$/,'')
 const date=t=>new Date(+t).toLocaleString(),iso=t=>new Date(t).toISOString().slice(0,10)
-const modes={domain:'Domain research',ideas:'Keyword research',competitors:'Competitor discovery',links:'Backlinks',history:'Historical rankings',rank:'Rank tracking',maps:'Google Maps',audit:'Page audit',crawl:'Site crawl',ai:'AI visibility'}
+const modes={domain:'Domain research',ideas:'Keyword research',competitors:'Competitor discovery',links:'Backlinks',history:'Historical rankings · monthly totals',rank:'Rank tracking',maps:'Google Maps',audit:'Page audit',crawl:'Site crawl',ai:'AI visibility'}
 const label={organic:'Organic keywords',paid:'Paid ads',lost:'Lost keywords',comparison:'Compare',gaps:'Keyword gaps',pages:'Top pages',prospects:'Link prospects',overlap:'SEO / ad overlap',opportunities:'Opportunities',summary:'Overview',linkChanges:'New & lost · 30 days',brand:'Brand mentions',related:'Related terms',...modes}
 const markets={2840:'US',2124:'CA',2826:'UK',2036:'AU'}
 const hidden=(id,flag)=>$(id).hidden=flag
@@ -45,28 +45,45 @@ function home(){
 }
 $('mode').innerHTML=options(modes)
 $('from').value=iso(Date.now()-330*86400000);$('to').value=iso(Date.now())
+let comparing=false
 function config(){
  const m=v('mode'),single=['ideas','maps'].includes(m)
- for(const key of ['abox','bbox','swap'])hidden(key,single||key!=='abox'&&m==='rank')
+ const canCompare=!single&&m!=='rank'
+ const showBoth=canCompare&&comparing
+ hidden('abox',single)
+ hidden('compare',!canCompare)
+ for(const key of ['bbox','swap','siteBadge'])hidden(key,!showBoth)
+ $('b').disabled=!showBoth
+ $('b').required=showBoth
+ $('compare').textContent=showBoth?'Remove comparison':'+ Compare sites'
+ $('compare').setAttribute('aria-expanded',String(showBoth))
  $('a').required=!single
  hidden('querybox',!single&&m!=='rank');$('query').required=!$('querybox').hidden
  for(const [key,mode] of Object.entries({platform:'ai',brand:'ai',citybox:'maps',business:'maps',pages:'crawl',limit:'domain',channel:'domain',from:'history',to:'history'}))hidden(key,m!==mode)
  hidden('custom',m!=='domain'||v('limit')!=='custom')
  hidden('schedule',!['maps','rank'].includes(m))
  hidden('market',['links','audit','crawl','maps'].includes(m))
- $('hint').textContent=({domain:'Choose All keywords for a billable count check and a separate full-report quote.',ideas:'Ideas and related terms · 100 per source',links:'Summary, 30-day changes and up to 100 referring links per domain',history:'Select start and end dates',maps:'Enter city, state and country in DataForSEO format',rank:'Live Google search · first 100 results',crawl:'Set the maximum pages per domain. DataForSEO continues accepted crawls even if you pause retrieval.',audit:'Enter full page URLs',ai:'Up to 100 citation records per site. ChatGPT requires US English.',competitors:'Up to 100 competing sites per domain'})[m]
+ $('hint').textContent=({domain:'Choose All keywords for a billable count check and a separate full-report quote.',ideas:'Ideas and related terms · 100 per source',links:'Summary, 30-day changes and up to 100 referring links per domain',history:'Monthly totals only. Choose Domain research for individual keywords.',maps:'Enter city, state and country in DataForSEO format',rank:'Live Google search · first 100 results',crawl:'Set the maximum pages per domain. DataForSEO continues accepted crawls even if you pause retrieval.',audit:'Enter full page URLs',ai:'Up to 100 citation records per site. ChatGPT requires US English.',competitors:'Up to 100 competing sites per domain'})[m]
  $('title').textContent=m==='domain'?'Search visibility':modes[m]
 }
 $('mode').onchange=$('limit').onchange=config
+$('compare').onclick=()=>{
+ comparing=!comparing
+ if(!comparing)$('b').value=''
+ config()
+ if(comparing)$('b').focus()
+}
 $('swap').onclick=()=>{const a=v('a');$('a').value=v('b');$('b').value=a}
-$('project').onchange=()=>{const p=data.library.projects.find(p=>p.name===v('project'));if(p){$('a').value=p.a;$('b').value=p.b}}
+$('project').onchange=()=>{const p=data.library.projects.find(p=>p.name===v('project'));if(p){$('a').value=p.a;$('b').value=p.b||'';comparing=!!p.b;config()}}
 function input(){
  const x=Object.fromEntries(fields.map(k=>[k,v(k)]))
  if(x.limit==='custom')x.limit=v('custom')
- if(x.mode==='rank')x.b=''
+ if($('b').disabled)x.b=''
  return x
 }
 function fill(cfg){
+ comparing=!!cfg.b
+ if(!comparing)$('b').value=''
  if(!cfg.brand)$('brand').value=''
  for(const k of fields)if(cfg[k]!=null)$(k).value=cfg[k]
  if(cfg.limit&&!v('limit')){$('limit').value='custom';$('custom').value=cfg.limit}
@@ -86,7 +103,7 @@ async function quote(scheduled=false,resume=null){
  const payload={...z.cfg,key:z.key,approved:z.total,refresh:z.cached?.id}
  const lines=z.groups.filter(g=>!g.done).map(g=>{
  const n=g.goal-g.loaded
- return '<div class="item row"><b>'+esc(g.side)+' · '+esc(label[g.kind])+'</b><span>'+(g.total!=null?num(g.total)+' available · ':'')+num(n)+' '+(g.kind==='crawl'?'pages':'requested')+' · '+(g.kind==='crawl'?'asynchronous':Math.ceil(n/1000)+' call(s)')+'</span><span class=push>'+money(g.estimated??(z.total/z.groups.length))+'</span></div>'
+ return '<div class="item row"><b>'+(z.cfg.b?esc(g.side)+' · ':'')+esc(label[g.kind])+'</b><span>'+(g.total!=null?num(g.total)+' available · ':'')+num(n)+' '+(g.kind==='crawl'?'pages':'requested')+' · '+(g.kind==='crawl'?'asynchronous':Math.ceil(n/1000)+' call(s)')+'</span><span class=push>'+money(g.estimated??(z.total/z.groups.length))+'</span></div>'
  }).join('')
  show('<h2>'+(scheduled?'Approve monitoring':count?'Check keyword counts':'Review cost')+'</h2><p>'+esc(title(z.cfg))+'</p>'+lines+'<p class=price>'+money(z.total)+' estimated '+(scheduled?'per run':'charge')+'</p><p>Balance '+money(acct.balance)+' → '+money(acct.balance-z.total)+'</p>'+(resume?'<p>Including earlier charges · '+money(z.total+resume.cost)+'</p>':'')+(count?'<p class=notice>One paid row per domain and channel. You will approve the remaining cost separately.</p>':'')+(scheduled?'<label>Frequency<select id=interval><option value=1>Daily</option><option value=7>Weekly</option><option value=30>Every 30 days</option></select></label><label>Total schedule budget, USD<input type=number id=budget min=.001 step=.001></label><p>First check runs after one interval. Stop future runs in API costs.</p>':'')+'<p class=muted>Standard rates. Actual charges may vary. No automatic retries.</p>'+(z.cached&&!scheduled?'<p>'+button('cached','Open prior report free')+' · '+date(z.cached.created)+'</p>':'')+button('approve',scheduled?'Authorize recurring charges':z.cached?'Approve paid refresh':'Approve & run','blue')+' '+button('cancel','Cancel'))
  $('cancel').onclick=close
@@ -123,12 +140,12 @@ async function render(){
  const can=['paused','review','failed','blocked'].includes(r.status)&&!r.unknown
  $('info').innerHTML='<b>'+esc(title(c))+'</b> '+esc(r.status)+' · '+money(r.reported)+' reported'+(r.cost!==r.reported?' · '+money(r.cost)+' incl. reserves':'')+'<span class=push></span>'+(live?button('pause','Pause')+button('cancelJob','Cancel'):can?button('resume','Review remaining '+money(r.remaining),'blue'):'')+(!live?button('refresh','Refresh data')+button('remove','Delete report'):'')
  $('error').textContent=r.error||''
- const groups=r.groups.map(g=>g.side+' · '+label[g.kind]+' '+g.loaded+' / '+(g.total??g.goal)+(g.progress?' · '+g.progress.pages_crawled+' crawled':''))
+ const groups=r.groups.map(g=>(c.b?g.side+' · ':'')+label[g.kind]+' '+g.loaded+' / '+(g.total??g.goal)+(g.progress?' · '+g.progress.pages_crawled+' crawled':''))
  const partial=r.groups.some(g=>!g.done||g.total==null||g.total>g.loaded||g.loaded===0)
- $('coverage').textContent=groups.join(' | ')+(partial?' · Limited coverage. Gaps are provisional.':'')
+ $('coverage').textContent=groups.join(' | ')+(partial?(c.b?' · Limited coverage. Gaps are provisional.':' · Limited coverage.'):'')
  $('cards').innerHTML=(c.mode==='domain'?[c.a,c.b].filter(Boolean).map((site,i)=>{
  const side='AB'[i],metric=k=>r.groups.find(g=>g.side===side&&g.kind===k)?.metrics||{},a=metric('organic'),p=metric('paid')
- return '<article class="'+(i?'b':'')+'"><div class=row><b class=badge>'+side+'</b><strong>'+esc(site)+'</strong><small class=push>Google · '+markets[c.market]+'</small></div>'+metrics({'Organic traffic':a.etv,'Organic terms':a.count,'Paid traffic':p.etv,'Paid terms':p.count})+'<details><summary>Traffic value and ranking distribution</summary>'+metrics({'Organic value':a.estimated_paid_traffic_cost,'Paid value':p.estimated_paid_traffic_cost,'Top 1':a.pos_1,'2–3':a.pos_2_3,'4–10':a.pos_4_10,'11–20':a.pos_11_20,'New':a.is_new,'Lost':a.is_lost,'Improved':a.is_up,'Declined':a.is_down})+'</details></article>'
+ return '<article class="'+(i?'b':'')+'"><div class=row>'+(c.b?'<b class=badge>'+side+'</b>':'')+'<strong>'+esc(site)+'</strong><small class=push>Google · '+markets[c.market]+'</small></div>'+metrics({'Organic traffic':a.etv,'Organic terms':a.count,'Paid traffic':p.etv,'Paid terms':p.count})+'<details><summary>Traffic value and ranking distribution</summary>'+metrics({'Organic value':a.estimated_paid_traffic_cost,'Paid value':p.estimated_paid_traffic_cost,'Top 1':a.pos_1,'2–3':a.pos_2_3,'4–10':a.pos_4_10,'11–20':a.pos_11_20,'New':a.is_new,'Lost':a.is_lost,'Improved':a.is_up,'Declined':a.is_down})+'</details></article>'
  }):[]).join('')
  $('graph').innerHTML=''
  if(live){
@@ -162,9 +179,15 @@ function tabs(){
  if(paired)all.push([channel,'comparison','Compare'],[channel,'gaps','Keyword gaps'])
  if(channel==='organic')all.push([channel,'opportunities','Opportunities'])
  if(['organic','paid'].includes(channel))all.push([channel,'pages',channel==='paid'?'Ad landing pages':'Top pages'])
- if(kinds.includes('paid')&&kinds.includes('organic'))all.push(['organic','overlap','SEO / ads · A'])
+ if(kinds.includes('paid')&&kinds.includes('organic'))all.push(['organic','overlap',report.cfg.b?'SEO / ads · A':'SEO / ads'])
  if(channel==='links'&&report.cfg.b)all.push(['links','prospects','Link prospects'])
- $('tabs').innerHTML=all.map(([k,t,name])=>'<button class="'+(channel===k&&view===t?'active':'')+'" data-kind="'+k+'" data-view="'+t+'">'+esc(name)+'</button>').join('')+button('all','↓ Export all CSV','push')
+ $('tabs').innerHTML=all.map(([k,t,name])=>'<button class="'+(channel===k&&view===t?'active':'')+'" data-kind="'+k+'" data-view="'+t+'">'+esc(name)+'</button>').join('')+(channel==='history'&&!report.cfg.b?button('currentKeywords','Find current keywords','blue'):'')+button('all','↓ Export all CSV','push')
+ if(channel==='history'&&!report.cfg.b)$('currentKeywords').onclick=()=>{
+  const c=report.cfg
+  fill({mode:'domain',a:c.a,b:'',channel:'organic',limit:'all',market:c.market,project:c.project})
+  $('search').scrollIntoView({block:'center'})
+  $('run').focus()
+ }
  $('all').onclick=()=>api('csv',{id:report.id,all:true},true)
  hidden('side',!report.cfg.b||['comparison','gaps','overlap','opportunities','prospects'].includes(view))
  hidden('match',view!=='gaps')
@@ -202,6 +225,7 @@ async function draw(){
  const pref=data.library.prefs[prefKey()]||{}
  const order=['keyword','business','question','site','side','intent','rankA','rankB','rank','change','volume','kd','cpc','clicks','url','opportunity','movement']
  cols=[...new Set([...order.filter(k=>set.has(k)),...set])].filter(k=>!['key','months','providerItem'].includes(k))
+ if(!report.cfg.b)cols=cols.filter(k=>k!=='side')
  const keys=cols.filter(k=>!(pref.hide||['answer','copy','description','features','longTail','title','absolute','previousAbsolute','competition','featured']).includes(k))
  const agg=view==='pages'
  $('head').innerHTML='<tr><th>'+(agg?'':'<input aria-label="Select page" id=pick type=checkbox>')+'</th>'+keys.map(k=>'<th data-col="'+k+'" style="width:'+(Number(pref[k])||130)+'px">'+esc(view==='overlap'&&k.endsWith('B')?k.slice(0,-1)+' paid':view==='overlap'&&k.endsWith('A')?k.slice(0,-1)+' organic':names[k]||k.replace(/([A-Z])/g,' $1').replace(/^./,s=>s.toUpperCase()))+(k===sort?asc?' ↑':' ↓':'')+'</th>').join('')+'</tr>'
@@ -262,7 +286,7 @@ $('next').onclick=()=>{offset+=+v('size');draw()}
 $('prev').onclick=()=>{offset=Math.max(0,offset-v('size'));draw()}
 $('export').onclick=()=>api('csv',filter(),true)
 $('chosen').onclick=()=>api('csv',{...filter(),selected:[...selected]},true)
-$('home').onclick=async()=>{report=null;clearTimeout(timer);await dashboard()}
+$('home').onclick=async()=>{fill({mode:'domain',channel:'organic',limit:'all',b:'',project:''});report=null;clearTimeout(timer);await dashboard()}
 $('archive').onclick=async()=>{
  await dashboard()
  show('<h2>Report history</h2><input type=search id=lookup placeholder="Filter by project, website or keyword"><div id=prior>'+reportLinks(data.reports)+'</div>')
@@ -286,7 +310,7 @@ $('settings').onclick=()=>{
 }
 $('projects').onclick=()=>{
  const projects=data.library.projects
- show('<h2>Projects</h2>'+projects.map((p,i)=>'<div class=item><button data-project="'+i+'">'+esc(p.name)+'</button> '+esc(p.a)+' · '+esc(p.b)+' <button data-remove="'+i+'">Remove</button></div>').join('')+'<h3>Save a website pair</h3><input id=pname placeholder="Project name"><input id=pa placeholder="Primary domain" value="'+esc(v('a'))+'"><input id=pb placeholder="Competitor" value="'+esc(v('b'))+'">'+button('saveProject','Save project','blue'))
+ show('<h2>Projects</h2>'+projects.map((p,i)=>'<div class=item><button data-project="'+i+'">'+esc(p.name)+'</button> '+esc(p.a)+(p.b?' · '+esc(p.b):'')+' <button data-remove="'+i+'">Remove</button></div>').join('')+'<h3>Save a website</h3><input id=pname placeholder="Project name"><input id=pa placeholder="Primary domain" value="'+esc(v('a'))+'"><input id=pb placeholder="Competitor (optional)" value="'+esc(v('b'))+'">'+button('saveProject','Save project','blue'))
  $('saveProject').onclick=async()=>{data.library=await api('library',{project:{name:v('pname'),a:v('pa'),b:v('pb')}});showProjects();$('project').value=v('pname');$('project').onchange();close()}
  for(const b of $('body').querySelectorAll('[data-project]'))b.onclick=()=>{$('project').value=projects[b.dataset.project].name;$('project').onchange();close()}
  for(const b of $('body').querySelectorAll('[data-remove]'))b.onclick=async()=>{data.library=await api('library',{project:projects[b.dataset.remove],remove:true});showProjects();$('projects').click()}

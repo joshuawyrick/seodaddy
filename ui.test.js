@@ -21,7 +21,7 @@ test('Dashboard, approved quote, page retrieval and result rendering',async t=>{
  global.fetch=(path,opts)=>real(root+path,opts)
  const nodes={}
  function make(id){
- const node={id,hidden:false,value:'',style:{},dataset:{},showModal(){this.open=true},close(){this.open=false},
+ const node={id,setAttribute(k,v){this[k]=v},focus(){},hidden:false,value:'',style:{},dataset:{},showModal(){this.open=true},close(){this.open=false},
  set innerHTML(s){this.html=s;for(const m of s.matchAll(/\sid=["']?([a-zA-Z0-9_-]+)/g))make(m[1])},get innerHTML(){return this.html||''}}
  nodes[id]=node;return node
  }
@@ -31,10 +31,20 @@ test('Dashboard, approved quote, page retrieval and result rendering',async t=>{
  for(const [k,value] of Object.entries({mode:'domain',limit:'all',channel:'organic',market:'2840',size:'50',a:'example.com'}))nodes[k].value=value
  await import('./public/app.js')
  assert.match(nodes.cards.innerHTML,/Recent reports/)
+ assert.equal(nodes.bbox.hidden,true)
+ assert.equal(nodes.b.disabled,true)
+ nodes.compare.onclick()
+ assert.equal(nodes.bbox.hidden,false)
+ nodes.b.value='other.example.com'
+ nodes.compare.onclick()
+ assert.equal(nodes.b.value,'')
+ assert.equal(nodes.b.disabled,true)
+ nodes.b.value='stale.example.com'
  const wait=async fn=>{for(let i=0;i<120;i++){if(fn())return;await new Promise(r=>setTimeout(r,25))}assert.fail(nodes.error.textContent||nodes.warning?.textContent||'UI timeout')}
  nodes.search.onsubmit({preventDefault(){}})
  await wait(()=>nodes.approve)
  assert.match(nodes.body.innerHTML,/0.01212/)
+ assert.doesNotMatch(nodes.body.innerHTML,/stale.example.com/)
  assert.equal(charges,0)
  await nodes.approve.onclick()
  await jobsApi.tick()
@@ -46,5 +56,7 @@ test('Dashboard, approved quote, page retrieval and result rendering',async t=>{
  await jobsApi.tick()
  await wait(()=>nodes.rows.innerHTML.includes('boots 1'))
  assert.equal(charges,2)
+ assert.doesNotMatch(nodes.tabs.innerHTML,/Keyword gaps|>Compare</)
+ assert.equal(nodes.side.hidden,true)
  assert.match(nodes.page.textContent,/of 2/)
 })
