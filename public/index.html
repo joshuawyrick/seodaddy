@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SEODaddy · Search intelligence</title><link rel="stylesheet" href="/style.css"><script type=module src="/app.js"></script></head>
 <body>
-<header><div class="bar"><img src="/logo.webp" alt="SEODaddy"><button id=home class=active>▦ &nbsp; Domain research</button><button id=saved>☆ &nbsp; Saved keywords</button><button id=archive>History</button><button class="push" id=settings>⚙ &nbsp; DataForSEO</button></div></header>
+<header><div class="bar"><img src="/logo.webp" alt="SEODaddy"><button id=home class=active>Dashboard</button><button id=saved>☆ &nbsp; Saved keywords</button><button id=projects>Projects</button><button id=archive>History</button><button id=usage>API costs</button><button class="push" id=settings>⚙ &nbsp; DataForSEO</button></div></header>
 <main>
-<section id=hero>
+<section id=gate hidden></section><div id=workspace hidden><section id=hero>
 <div class=row><h1 id=title>Search visibility</h1><select id=mode class=push aria-label="Research tool"></select></div>
 <form id=search>
 <div class="row inputs">
@@ -16,23 +16,29 @@
 <select id=platform hidden aria-label="AI engine"><option value=google>Google AI Overviews</option><option value=chat_gpt>ChatGPT</option></select>
 <button class=blue id=run>⌕ &nbsp; Review cost</button>
 </div>
-<div class="row low"><select id=limit aria-label="Rows per domain and channel"><option value=0>All keywords</option><option value=100>Top 100</option><option value=250>Top 250</option><option value=1000>Top 1,000</option></select><select id=channel aria-label=Channels><option value=both>Organic + paid</option><option value=organic>Organic</option><option value=paid>Paid</option></select><span id=hint></span><strong class=push id=estimate></strong></div>
+<div class="row low"><select id=limit aria-label="Rows per domain and channel"><option value=all>All keywords</option><option value=100>Top 100</option><option value=250>Top 250</option><option value=500>Top 500</option><option value=1000>Top 1,000</option><option value=5000>Top 5,000</option><option value=10000>Top 10,000</option><option value=custom>Custom</option></select><select id=channel aria-label=Channels><option value=both>Organic + paid</option><option value=organic>Organic</option><option value=paid>Paid</option><option value=lost>Lost organic</option></select><input id=custom type=number min=1 max=10000000 placeholder="Rows per channel" hidden><input id=pages aria-label="Crawl page limit" type=number min=1 max=100000 value=100 hidden><input id=from type=date hidden><input id=to type=date hidden><input id=brand placeholder="Optional brand" hidden><input id=business placeholder="Your business name" hidden><select id=project aria-label="Project"></select><button type=button id=schedule hidden>Schedule</button><span id=hint></span><strong class=push id=estimate></strong></div>
 </form>
 </section>
 <div id=info class=row role=status></div><div id=error role=alert></div>
-<div id=cards></div>
+<div id=cards></div><div id=graph></div>
 <section id=report>
 <nav id=tabs></nav>
-<div class=filters><input type=search placeholder="Filter results" id=q aria-label="Filter results">
-<select id=pos aria-label=Position><option value=0>All positions</option><option value=3>Top 3</option><option value=10>Top 10</option><option value=20>Top 20</option><option value=-1>Positions 11–20</option></select>
-<select id=vol aria-label=Volume><option value=0>Volume</option><option value=100>100+</option><option value=1000>1,000+</option><option value=10000>10,000+</option></select>
-<select id=kd aria-label=Difficulty><option value=101>All KD</option><option value=29>Easy · 0–29</option><option value=49>KD ≤ 49</option><option value=69>KD ≤ 69</option></select>
-<select id=intent aria-label=Intent><option value="">All intents</option><option>Transactional</option><option>Commercial</option><option>Informational</option><option>Navigational</option></select>
-<select id=scope aria-label="Domain filter"></select><button id=clear>↻ Reset</button><button class=push id=export>↓ View CSV</button></div>
+<div class=filters id=filters>
+<input type=search placeholder="Filter results" id=q aria-label="Filter">
+<select id=side><option value="">Both sites</option><option>A</option><option>B</option></select>
+<select id=match><option value=b>B only</option><option value=a>A only</option><option value=ahead>B ranks higher</option><option value=both>Shared</option></select>
+<select id=intent><option value="">All intents</option><option>commercial</option><option>transactional</option><option>informational</option><option>navigational</option></select>
+<select id=movement><option value="">Rank change</option><option>New</option><option>Improved</option><option>Declined</option><option>Stable</option><option>Lost</option></select>
+<button id=advanced>More filters</button><button id=clear>Reset</button><button id=columns>Columns</button><button class=push id=export>↓ View CSV</button><button id=chosen disabled>Selected CSV</button>
+</div>
+<div class=filters id=extra hidden><input type=number id=minRank placeholder="Min rank"><input type=number id=maxRank placeholder="Max rank"><input id=volume type=number placeholder="Min volume"><input type=number id=difficulty placeholder="Max KD"><input type=number id=minCpc placeholder="Min CPC"><input type=number id=maxCpc placeholder="Max CPC"><label><input type=checkbox id=long> 3+ words</label></div>
 <div class=scroll><table><thead id=head></thead><tbody id=rows></tbody></table></div>
-<footer><span id=coverage></span><button id=more hidden>Review remaining cost</button><span class=push></span><button id=prev>‹</button><span id=page></span><button id=next>›</button></footer>
+<footer><span id=coverage></span><span class=push></span><button id=prev>‹</button><span id=page></span><button id=next>›</button><select id=size><option>25</option><option selected>50</option><option>100</option><option>200</option></select></footer>
 </section>
-<details><summary>About the data and scores</summary><p>Search volume and clicks are monthly estimates. Paid results show observed ads. Traffic value estimates what equivalent clicks might cost. Actual bids, budgets and conversions are private. Ranks compare the same type of result. Absolute positions count all SERP features.</p><p>Opportunity is a heuristic from 0 to 100. It weights search demand 35%, ease 30%, buying intent 20% and ranking potential 15%. A rank of 11–20 earns the highest potential. Compare sites with A as your site. A dash means unavailable. Filtered comparisons use loaded rows, with A preferred unless B is selected. Monthly history shows domain metrics. Select a keyword for rank changes across your saved searches.</p><p>Reports and stars are saved in this browser. Export all CSV includes each provider item as JSON plus structured columns. Keep exports private. Costs use published standard rates. Your DataForSEO ledger is authoritative.</p></details>
-</main>
+<details><summary>Reading your reports</summary>
+<p>Rank compares results of the same type. Movement compares absolute positions across all result types. Volume and clicks are monthly estimates. Ad sightings and traffic value cannot disclose exact spend, bids or conversions. Missing data is shown as a dash.</p>
+<p>Opportunity combines demand (35%), ease (30%), buying intent (20%) and ranking potential (15%). Gaps and backlink prospects use available rows only. A partial report may hide matches. Click any row for provider detail and available history.</p>
+<p>Browser access is restricted to the configured Replit owner. Reports persist in PostgreSQL. Estimates use published rates and may differ from actual charges. The DataForSEO ledger is authoritative.</p></details>
+</div></main>
 <dialog id=modal><button id=close>Close</button><div id=body></div></dialog>
 </body></html>

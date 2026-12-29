@@ -1,285 +1,308 @@
-import {modes,markets,price,usd,request,target,remaining,keyword,score,csv} from './engine.js'
-const $=id=>document.getElementById(id), val=id=>$(id).value, esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+const $=id=>document.getElementById(id),v=id=>$(id).value,esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const num=x=>x==null?'—':typeof x==='number'?x.toLocaleString('en-US',{maximumFractionDigits:2}):esc(x)
-const link=u=>/^https?:\/\//i.test(u)?'<a class=url href="'+esc(u)+'" target=_blank rel="noopener noreferrer">'+esc(u.replace(/^https?:\/\//,''))+' ↗</a>':'—'
-const show=html=>{$('body').innerHTML=html;if(!$('modal').open)$('modal').showModal()}
+const money=n=>n==null?'—':'$'+(Number(n)/1e6).toFixed(6).replace(/0{1,3}$/,'')
+const date=t=>new Date(+t).toLocaleString(),iso=t=>new Date(t).toISOString().slice(0,10)
+const modes={domain:'Domain research',ideas:'Keyword research',competitors:'Competitor discovery',links:'Backlinks',history:'Historical rankings',rank:'Rank tracking',maps:'Google Maps',audit:'Page audit',crawl:'Site crawl',ai:'AI visibility'}
+const label={organic:'Organic keywords',paid:'Paid ads',lost:'Lost keywords',comparison:'Compare',gaps:'Keyword gaps',pages:'Top pages',prospects:'Link prospects',overlap:'SEO / ad overlap',opportunities:'Opportunities',summary:'Overview',linkChanges:'New & lost · 30 days',brand:'Brand mentions',related:'Related terms',...modes}
+const markets={2840:'US',2124:'CA',2826:'UK',2036:'AU'}
+const hidden=(id,flag)=>$(id).hidden=flag
+const options=obj=>Object.entries(obj).map(([k,n])=>'<option value="'+esc(k)+'">'+esc(n)+'</option>').join('')
+const fields=['mode','a','b','query','city','market','platform','brand','business','limit','channel','project','pages','from','to']
+const filters=['q','side','match','intent','movement','minRank','maxRank','volume','difficulty','minCpc','maxCpc','size']
+let data,report,channel,view='',offset=0,sort='seq',asc=true,found=[],total=0,cols=[],timer,version=0,selected=new Set(),active=false
+const show=content=>{$('body').innerHTML=content+'<p class=bad id=warning role=alert></p>';if(!$('modal').open)$('modal').showModal()}
 const close=()=>$('modal').close()
 $('close').onclick=close
-const message=e=>$('error').textContent=e?.message||e||''
-let session={},report=null,busy=false,stop=false,tab='',sort='',dir=-1,page=0,view=[],stars=JSON.parse(localStorage.getItem('sd-stars')||'[]'),historyList=[],db
-const initDB=()=>new Promise((resolve,reject)=>{
- const req=indexedDB.open('SEODaddy',1)
- req.onupgradeneeded=()=>{for(const s of ['reports','index'])req.result.createObjectStore(s,{keyPath:'id'})}
- req.onsuccess=()=>{db=req.result;resolve()};req.onerror=()=>reject(req.error)
-})
-function store(name,op,...args){return new Promise((ok,fail)=>{
- const tx=db.transaction(name,op.startsWith('get')?'readonly':'readwrite'),req=tx.objectStore(name)[op](...args)
- tx.oncomplete=()=>ok(req.result);tx.onabort=()=>fail(tx.error)
-})}
-async function save(){
- try{
- await store('reports','put',report)
- await store('index','put',{id:report.id,label:report.label,cost:report.cost,time:report.time,mode:report.mode,market:report.market})
- historyList=(await store('index','getAll')).sort((a,b)=>b.time-a.time)
- }catch{message('Browser storage is full or unavailable. Export your results before leaving.')}
+function error(e){const box=$('modal').open?$('warning'):$('error');if(box)box.textContent=e.message||String(e)}
+window.addEventListener('unhandledrejection',e=>error(e.reason))
+async function api(path,x={},file=false){
+ if(file){
+  const ticket=await api('download',{path,params:x})
+  const a=document.createElement('a');a.href='/download/'+ticket.id;a.download='';a.click();return
+ }
+ const res=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-SEODaddy':'1'},body:JSON.stringify(x)})
+ if(!res.ok)throw Error((await res.json()).error||'Request failed.')
+ return res.json()
 }
-async function post(path,data){
- const r=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-SEODaddy':'1'},body:JSON.stringify(data)})
- if(r.status===401)session.signed=false
- return r.json()
+function title(cfg){return [cfg.a,cfg.b,cfg.query,cfg.city,cfg.brand].filter(Boolean).join(' · ')}
+function button(id,text,cls=''){return '<button id="'+id+'" class="'+cls+'">'+text+'</button>'}
+function metrics(obj){return '<div class=metrics>'+Object.entries(obj).map(([k,n])=>'<div><small>'+esc(k)+'</small><strong>'+num(n)+'</strong></div>').join('')+'</div>'}
+function showProjects(){
+ const old=v('project')
+ $('project').innerHTML='<option value="">No project</option>'+data.library.projects.map(p=>'<option>'+esc(p.name)+'</option>').join('')
+ $('project').value=old
 }
-function settings(){
- show('<h2>DataForSEO</h2>'+(session.ready?'<p>Server credentials are configured. A successful report confirms provider access.</p>':'<p>In Replit Secrets add <b>DATAFORSEO_LOGIN</b>, <b>DATAFORSEO_PASSWORD</b> and a separate <b>APP_PASSWORD</b> of at least 16 characters. Restart or republish after changes.</p>')+'<p><a target=_blank rel=noreferrer href="https://app.dataforseo.com/api-access">API credentials ↗</a> &nbsp; <a target=_blank rel=noreferrer href="https://dataforseo.com/pricing">Provider pricing ↗</a></p>'+(session.signed?'<button id=logout>Sign out</button>':session.ready?'<form id=login><input type=password required autocomplete=current-password id=password placeholder="App password"><button class=blue>Sign in</button><p id=bad></p></form>':'')+'<p class=muted>History and saved keywords stay on this device even after logout. Use a private browser profile.</p>')
- if($('login'))$('login').onsubmit=async e=>{e.preventDefault();const r=await post('login',{password:val('password')});if(r.error)return $('bad').textContent=r.error;session.signed=true;close();render()}
- if($('logout'))$('logout').onclick=async()=>{await post('logout',{});location.reload()}
+async function dashboard(){
+ data=await api('dashboard');showProjects()
+ if(!report)home()
 }
-$('settings').onclick=settings
-$('mode').innerHTML=Object.entries(modes).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')
-const hints={domain:'Per site and channel · Google',maps:'Enter the exact city, state and country or provider location name.',history:'Last 12 calendar months · domain totals',audit:'One page per URL · HTML checks without JavaScript',ai:'Cited sources in provider records · up to 100 per site',links:'Up to 100 incoming links per site · check Backlinks access',ideas:'Up to 100 related terms',competitors:'Up to 100 competing domains per site'}
+function reportLinks(items){return items.map(r=>'<div class=item><button class="kw" data-open="'+r.id+'">'+esc(title(r.cfg))+'</button><p class=muted>'+esc(modes[r.cfg.mode])+' · '+esc(r.cfg.project)+' · '+date(r.created)+' · '+esc(r.status)+' · '+money(r.reported)+'</p></div>').join('')||'<p>No matching reports yet.</p>'}
+function home(){
+ report=null;version++;clearTimeout(timer);hidden('report',true);$('graph').innerHTML=''
+ $('info').innerHTML='<b>Overview</b><span class=push>'+button('balance','Check connection')+'</span>'
+ $('balance').onclick=async()=>{data.account=await api('account');home()}
+ $('cards').innerHTML='<article><b>DataForSEO</b>'+metrics({'Balance est.':money(data.account?.balance),'Today · UTC':money(data.usage.today),'Reported spend':money(data.usage.spent),'Daily limit':money(data.limits.daily)})+'<p class=muted>Last balance check · '+(data.account?date(data.account.checked):'Not yet checked')+'</p><h3>Workspace</h3>'+metrics({'Reports':data.reports.length,'Saved terms':data.library.stars.length,'Projects':data.library.projects.length,'Schedules':data.plans.length})+'</article><article><b>Recent reports</b>'+reportLinks(data.reports.slice(0,5))+'</article>'
+}
+$('mode').innerHTML=options(modes)
+$('from').value=iso(Date.now()-330*86400000);$('to').value=iso(Date.now())
 function config(){
- const m=val('mode'),terms=['maps','ideas'].includes(m)
- for(const id of ['abox','bbox','swap'])$(id).hidden=terms
- $('a').required=!terms;$('querybox').hidden=!terms;$('query').required=terms
- $('market').hidden=['audit','maps','links'].includes(m)
- $('citybox').hidden=m!=='maps';$('platform').hidden=m!=='ai'
- $('limit').hidden=$('channel').hidden=m!=='domain'
- $('title').textContent=m==='domain'?'Search visibility':modes[m];$('hint').textContent=hints[m]
- $('a').placeholder=m==='audit'?'Full page URL':'Website URL'
- estimate()
+ const m=v('mode'),single=['ideas','maps'].includes(m)
+ for(const key of ['abox','bbox','swap'])hidden(key,single||key!=='abox'&&m==='rank')
+ $('a').required=!single
+ hidden('querybox',!single&&m!=='rank');$('query').required=!$('querybox').hidden
+ for(const [key,mode] of Object.entries({platform:'ai',brand:'ai',citybox:'maps',business:'maps',pages:'crawl',limit:'domain',channel:'domain',from:'history',to:'history'}))hidden(key,m!==mode)
+ hidden('custom',m!=='domain'||v('limit')!=='custom')
+ hidden('schedule',!['maps','rank'].includes(m))
+ hidden('market',['links','audit','crawl','maps'].includes(m))
+ $('hint').textContent=({domain:'Choose All keywords for a billable count check and a separate full-report quote.',ideas:'Ideas and related terms · 100 per source',links:'Summary, 30-day changes and up to 100 referring links per domain',history:'Select start and end dates',maps:'Enter city, state and country in DataForSEO format',rank:'Live Google search · first 100 results',crawl:'Set the maximum pages per domain. DataForSEO continues accepted crawls even if you pause retrieval.',audit:'Enter full page URLs',ai:'Up to 100 citation records per site. ChatGPT requires US English.',competitors:'Up to 100 competing sites per domain'})[m]
+ $('title').textContent=m==='domain'?'Search visibility':modes[m]
 }
-function plan(){
- const m=val('mode'),terms=['maps','ideas'].includes(m),targets=terms?['']:[...new Set([val('a').trim(),val('b').trim()].filter(Boolean).map(raw=>m==='audit'?target(raw).url:target(raw).name))]
- if(!targets.length)throw Error('Enter a website.')
- let kinds=m==='domain'?val('channel')==='both'?['organic','paid']:[val('channel')]:[m]
- return targets.flatMap(domain=>kinds.map(kind=>{
- const x={domain,kind,n:m==='domain'?+val('limit')||1:100,market:+val('market'),city:val('city'),query:val('query'),platform:val('platform')};request(x);return x
- }))
+$('mode').onchange=$('limit').onchange=config
+$('swap').onclick=()=>{const a=v('a');$('a').value=v('b');$('b').value=a}
+$('project').onchange=()=>{const p=data.library.projects.find(p=>p.name===v('project'));if(p){$('a').value=p.a;$('b').value=p.b}}
+function input(){
+ const x=Object.fromEntries(fields.map(k=>[k,v(k)]))
+ if(x.limit==='custom')x.limit=v('custom')
+ if(x.mode==='rank')x.b=''
+ return x
 }
-const sum=tasks=>tasks.reduce((n,t)=>n+price(t.kind,t.n),0)
-function estimate(){try{$('estimate').textContent=(val('mode')==='domain'&&!+val('limit')?'Count check ≤ ':'Estimated ≤ ')+usd(sum(plan()))}catch{$('estimate').textContent=''}}
-$('mode').onchange=config;$('search').oninput=estimate
-$('swap').onclick=()=>{let v=val('a');$('a').value=val('b');$('b').value=v;estimate()}
-function consent(title,lines,total,detail,go){
- show('<h2>'+title+'</h2>'+lines.map(s=>'<div class=item>'+esc(s)+'</div>').join('')+'<div class=big>'+usd(total)+'</div><p>'+detail+'</p><p class=muted>Estimated standard usage in USD. Prices and account terms may vary. No automatic retries.</p><button class=blue id=approve>Approve &amp; run</button>')
- $('approve').onclick=()=>{close();go()}
+function fill(cfg){
+ if(!cfg.brand)$('brand').value=''
+ for(const k of fields)if(cfg[k]!=null)$(k).value=cfg[k]
+ if(cfg.limit&&!v('limit')){$('limit').value='custom';$('custom').value=cfg.limit}
+ config()
 }
-$('search').onsubmit=e=>{
- e.preventDefault();if(busy)return
- try{
- let tasks=plan(),mode=val('mode'),all=mode==='domain'&&!+val('limit')
- if(!session.signed)return settings()
- const label=[...new Set(tasks.map(t=>t.domain||t.query))].join(' vs ')+(mode==='maps'?' · '+val('city'):mode==='ai'?' · '+val('platform'):'')
- consent(all?'Check keyword counts':'Review search cost',tasks.map(x=>(x.domain||x.query)+' · '+x.kind+' · '+usd(price(x.kind,x.n))),sum(tasks),all?'One billable row per site and channel checks coverage. You will see a second estimate before the remaining keywords are fetched.':hints[mode],async()=>{
- report={id:crypto.randomUUID(),time:Date.now(),cost:0,label,mode,market:tasks[0].market,groups:tasks.map(x=>({x,items:[],calls:[],state:'pending'}))}
- tab=tasks[0].kind;reset();await run(false);if(all&&!stop&&outstanding().length)reviewRest()
+async function guard(fn){
+ if(active)return
+ active=true;$('run').disabled=true
+ try{await fn()}catch(e){error(e)}finally{active=false;$('run').disabled=false}
+}
+async function quote(scheduled=false,resume=null){
+ return guard(async()=>{
+ $('error').textContent=''
+ const acct=await api('account');data.account=acct
+ const z=resume?{...resume,total:resume.remaining}:await api('quote',input())
+ const count=!resume&&z.cfg.limit==='all'
+ const payload={...z.cfg,key:z.key,approved:z.total,refresh:z.cached?.id}
+ const lines=z.groups.filter(g=>!g.done).map(g=>{
+ const n=g.goal-g.loaded
+ return '<div class="item row"><b>'+esc(g.side)+' · '+esc(label[g.kind])+'</b><span>'+(g.total!=null?num(g.total)+' available · ':'')+num(n)+' '+(g.kind==='crawl'?'pages':'requested')+' · '+(g.kind==='crawl'?'asynchronous':Math.ceil(n/1000)+' call(s)')+'</span><span class=push>'+money(g.estimated??(z.total/z.groups.length))+'</span></div>'
+ }).join('')
+ show('<h2>'+(scheduled?'Approve monitoring':count?'Check keyword counts':'Review cost')+'</h2><p>'+esc(title(z.cfg))+'</p>'+lines+'<p class=price>'+money(z.total)+' estimated '+(scheduled?'per run':'charge')+'</p><p>Balance '+money(acct.balance)+' → '+money(acct.balance-z.total)+'</p>'+(resume?'<p>Including earlier charges · '+money(z.total+resume.cost)+'</p>':'')+(count?'<p class=notice>One paid row per domain and channel. You will approve the remaining cost separately.</p>':'')+(scheduled?'<label>Frequency<select id=interval><option value=1>Daily</option><option value=7>Weekly</option><option value=30>Every 30 days</option></select></label><label>Total schedule budget, USD<input type=number id=budget min=.001 step=.001></label><p>First check runs after one interval. Stop future runs in API costs.</p>':'')+'<p class=muted>Standard rates. Actual charges may vary. No automatic retries.</p>'+(z.cached&&!scheduled?'<p>'+button('cached','Open prior report free')+' · '+date(z.cached.created)+'</p>':'')+button('approve',scheduled?'Authorize recurring charges':z.cached?'Approve paid refresh':'Approve & run','blue')+' '+button('cancel','Cancel'))
+ $('cancel').onclick=close
+ if($('cached'))$('cached').onclick=()=>openReport(z.cached.id)
+ $('approve').onclick=()=>guard(async()=>{
+ if(scheduled){
+  await api('schedule',{...payload,days:+v('interval'),budget:Math.round(v('budget')*1e6),confirm:true})
+  await dashboard();costs();return
+ }
+ const id=resume?resume.id:(await api('start',payload)).id
+ if(resume)await api('control',{id,action:'resume',approved:z.total})
+ close();await openReport(id)
  })
- }catch(e){message(e)}
-}
-function outstanding(){return report?.mode==='domain'?report.groups.filter(g=>g.total>g.items.length||g.state==='pending'||(g.total==null&&g.calls.at(-1)?.error)):[]}
-function reviewRest(){
- if(!session.signed)return settings()
- const rest=outstanding(),quotes=rest.map(g=>remaining(g.total??g.x.n,g.items.length)),extra=quotes.reduce((n,x)=>n+x.cost,0)
- consent('Pull remaining keywords',rest.map((g,i)=>g.x.domain+' · '+g.x.kind+' · '+quotes[i].rows.toLocaleString()+' rows in '+quotes[i].calls+' calls · '+usd(quotes[i].cost)),extra,'Additional estimated charge. Including earlier calls, estimated total '+usd(extra+report.cost)+'. Keep this tab open. You can pause after a page. Large searches consume browser memory.',()=>run(true))
-}
-$('more').onclick=reviewRest
-async function run(more){
- if(busy)return
- busy=true;stop=false;message('');$('search').inert=true
- for(let id of ['saved','home','archive','settings','report'])$(id).inert=true
- try{
- for(let g of more?outstanding():report.groups){
- const goal=more?(g.total??g.x.n):g.x.n
- while(g.items.length<goal&&!stop){
- const x={...g.x,offset:g.items.length,n:Math.min(1000,goal-g.items.length)}
- $('info').innerHTML='<b>Retrieving '+esc(x.domain||x.query)+' · '+esc(x.kind)+'</b> '+x.offset+' / '+goal+' · '+usd(report.cost)+' <button id=stop>Pause after request</button>'
- $('stop').onclick=()=>{stop=true;$('stop').textContent='Pausing…'}
- let r
- try{r=await post('run',{...x,approved:price(x.kind,x.n)})}catch{r={error:'Connection interrupted. Check charges before retrying.'}}
- report.cost+=r.cost||0;g.calls.push({id:r.id,cost:r.cost,n:x.n,offset:x.offset,error:r.error})
- if(r.error){g.state=r.error;message(r.error);stop=true;break}
- const {items,...meta}=r.result||{}
- if(!more||g.total==null){g.total=meta.total_count??items?.length??null;g.meta=meta}
- const batch=items||[]
- g.items.push(...batch)
- g.state=!batch.length?'No rows returned':g.items.length<g.total?'Partial':'Loaded'
- if(r.cost>price(x.kind,x.n)){message('Reported price exceeded the estimate. Further requests paused.');stop=true}
- if(!more||!batch.length||batch.length<x.n)break
- if(g.calls.length%10===0)await save()
- }
- if(stop)break
- }
- }finally{
- await save();busy=false;$('search').inert=false
- for(let id of ['saved','home','archive','settings','report'])$(id).inert=false
- render()
- }
-}
-function other(kind,i,domain){
- const m=i.full_domain_metrics||i.metrics||{}
- switch(kind){
- case 'competitors':return {competitor:i.domain,site:domain,shared:i.intersections,avgPosition:i.avg_position,organicClicks:m.organic?.etv,paidClicks:m.paid?.etv,keywords:m.organic?.count}
- case 'history':return {month:i.year+'-'+String(i.month).padStart(2,'0'),site:domain,organicClicks:m.organic?.etv,paidClicks:m.paid?.etv,organicTerms:m.organic?.count,paidTerms:m.paid?.count,top3:m.organic?.pos_1==null?null:m.organic.pos_1+(m.organic.pos_2_3||0)}
- case 'links':return {source:i.domain_from,site:domain,anchor:i.anchor,rank:i.rank,domainRank:i.domain_from_rank,follow:i.dofollow?'Yes':'No',firstSeen:i.first_seen,url:i.url_from,destination:i.url_to}
- case 'maps':return {business:i.title,rank:i.rank_group,rating:i.rating?.value,reviews:i.rating?.votes_count,category:i.category,address:i.address,phone:i.phone,url:i.url}
- case 'audit':return {page:i.url||domain,status:i.status_code,score:i.onpage_score,review:Object.entries(i.checks||{}).filter(([key,v])=>v===true&&/^(no_|is_broken|is_4|is_5|high|low|duplicate|broken|large|title_too|has_miss|has_render|irrelevant|deprecated|seo_friendly_url_false)/.test(key)).map(([key])=>key.replaceAll('_',' ')).join(', ')||'See checks',title:i.meta?.title,description:i.meta?.description,H1:i.meta?.htags?.h1?.join(' / '),words:i.meta?.content?.plain_text_word_count,canonical:i.meta?.canonical,loadMs:i.page_timing?.duration_time}
- case 'ai':return {question:i.question,site:domain,model:i.model_name,demand:i.ai_search_volume,citations:i.sources?.length,url:i.sources?.find(s=>s.domain===domain||s.domain?.endsWith('.'+domain))?.url}
- }
-}
-function groups(){return report?.groups||[]}
-const domains=()=>[...new Set(groups().map(g=>g.x.domain))]
-function makeRows(){
- if(tab==='saved')return stars
- if(tab==='ads'){
- const pages=new Map()
- for(const g of groups().filter(g=>g.x.kind==='paid'))for(const i of g.items){
- const k=keyword(i),id=g.x.domain+'|'+k.url
- const row=pages.get(id)||{site:g.x.domain,url:k.url,terms:0,clicks:null,value:null,raw:[]}
- row.terms++;if(k.clicks!=null)row.clicks+=k.clicks;if(k.value!=null)row.value+=k.value
- row.raw.push({keyword:k.keyword,position:k.rank,title:i.ranked_serp_element?.serp_item?.title,copy:i.ranked_serp_element?.serp_item?.description,cpc:k.cpc})
- pages.set(id,row)
- }
- return [...pages.values()]
- }
- const kind=['gaps','opportunities'].includes(tab)?'organic':tab
- const gs=groups().filter(g=>g.x.kind===kind)
- if(kind==='ideas')return gs.flatMap(g=>g.items.map(i=>({...keyword(i),marketName:markets[g.x.market]})))
- if(!['organic','paid'].includes(kind))return gs.flatMap(g=>g.items.map(i=>({...other(kind,i,g.x.domain),raw:i})))
- const rows=new Map(),ds=domains()
- for(let g of gs)for(let item of g.items){
- const r=keyword(item),key=r.keyword.toLowerCase(),o=rows.get(key)||{keyword:r.keyword}
- const side=ds.indexOf(g.x.domain)?'B':'A'
- if(!o[side]||r.rank<o[side].rank)o[side]=r
- rows.set(key,o)
- }
- return [...rows.values()].map(o=>{
- const r=(val('scope').startsWith('B')?o.B:o.A)||o.B||o.A
- return {...r,...o,rankA:o.A?.rank,rankB:o.B?.rank,opportunity:score(r.volume,r.kd,o.A?.rank,r.intent)}
  })
 }
-function render(){
- const d=report?.mode==='domain',ds=domains(),gs=groups()
- $('cards').innerHTML=d?ds.map((name,j)=>{
- const metrics=['organic','paid'].map(k=>gs.find(g=>g.x.domain===name&&g.x.kind===k)?.meta?.metrics?.[k])
- const values=[metrics[0]?.etv,metrics[0]?.count,metrics[1]?.etv,metrics[1]?.count]
- return '<article class="'+(j?'b':'')+'"><div class=row><b class=badge>'+('AB'[j])+'</b><strong>'+esc(name)+'</strong><small class=push>Google · '+markets[report.market]+'</small></div><div class=metrics>'+['Organic traffic','Organic keywords','Paid traffic','Paid keywords'].map((x,i)=>'<div><small>'+x+'</small><strong>'+num(values[i])+'</strong></div>').join('')+'</div></article>'
- }).join(''):''
- const tabs=d?[...new Set(gs.map(g=>g.x.kind))]:[tab]
- if(tabs.includes('paid'))tabs.push('ads')
- if(tabs.includes('organic')){if(ds.length>1)tabs.push('gaps');tabs.push('opportunities')}
- const labels={ads:'Ad landing pages',organic:'Organic keywords',paid:'Paid keywords',gaps:'Keyword gaps',opportunities:'Opportunities',saved:'Saved keywords',...modes}
- $('tabs').innerHTML=tabs.map(t=>'<button data-tab="'+t+'" class="'+(tab===t?'active':'')+'">'+esc(labels[t]||'Results')+'</button>').join('')+(report?'<button id=allcsv class=push>↓ Export all CSV</button>':'')
- if($('allcsv'))$('allcsv').onclick=fullExport
- $('info').innerHTML=report?'<b>'+esc(modes[report.mode])+' · '+esc(report.label)+'</b> '+esc(new Date(report.time).toLocaleString())+' · '+( ['links','audit','maps'].includes(report.mode)?'':markets[report.market]+' · ')+'Reported cost '+usd(report.cost):tab==='saved'?'Saved in this browser':session.signed?'Ready to research · choose a tool above':'<button id=access>Open account settings</button> Set up once with Replit Secrets or sign in.'
- if($('access'))$('access').onclick=settings
- const kw=d&&tab!=='ads'||['saved','ideas'].includes(tab)
- for(let k of ['kd','vol','intent','pos'])$(k).hidden=!kw
- $('pos').hidden=!d||tab==='ads'
- $('scope').hidden=tab==='ads'||!d||ds.length<2
- $('scope').innerHTML=(tab==='gaps'?['B only','A only','B outranks A']:['Both domains','A results','B results','Shared only']).map(s=>'<option>'+s+'</option>').join('')
- $('more').hidden=!outstanding().length
- $('coverage').textContent=gs.map(g=>(g.x.domain?('AB'[ds.indexOf(g.x.domain)]||'')+' ':'')+g.x.kind+' '+g.items.length+' / '+(g.total??'—')+' · '+g.state).join('  |  ')
- if(d&&gs.some(g=>g.total==null||!g.items.length||g.items.length<g.total))$('coverage').textContent+=' · Missing or partial coverage. Gaps are provisional.'
- draw()
+$('search').onsubmit=e=>{e.preventDefault();quote()}
+$('schedule').onclick=()=>quote(true)
+async function openReport(id){
+ close();clearTimeout(timer);$('error').textContent=''
+ report=await api('report',{id});fill(report.cfg)
+ channel=report.groups[0].kind;view='';reset();if(channel==='history')$('side').value='A'
+ await render()
 }
-const names={rankA:'Rank A',rankB:'Rank B',kd:'KD',cpc:'CPC',url:'Landing page',clicks:'Est. clicks',value:'Est. value',opportunity:'Opportunity',previousAbsolute:'Prior abs.',absolute:'Abs. rank'}
-function draw(){
- const q=val('q').toLowerCase(),p=+val('pos'),s=val('scope'),d=report?.mode==='domain'&&tab!=='ads'
- const filtered=makeRows().filter(r=>{
- if(d&&(s==='A only'&&(!r.A||r.B)||s==='B only'&&(!r.B||r.A)||s==='B outranks A'&&!(r.rankB<r.rankA)||s==='A results'&&!r.A||s==='B results'&&!r.B||s==='Shared only'&&!(r.A&&r.B)))return false
- if(q&&!Object.values(r).some(x=>typeof x==='string'&&x.toLowerCase().includes(q)))return false
- return (!p||(p<0?r.rank>=11&&r.rank<=20:r.rank<=p))&&(!+val('vol')||r.volume>=+val('vol'))&&(val('kd')==='101'||r.kd!=null&&r.kd<=+val('kd'))&&(!val('intent')||r.intent===val('intent').toLowerCase())
- })
- if(sort)filtered.sort((a,b)=>a[sort]==null?1:b[sort]==null?-1:dir*(typeof a[sort]==='string'?a[sort].localeCompare(b[sort]):a[sort]-b[sort]))
- view=filtered
- const cols=d?['keyword','intent','rankA',...(domains().length>1?['rankB']:[]),'volume','kd','cpc','clicks','url',...(tab==='paid'?['value']:['opportunity'])]:['ideas','saved'].includes(tab)?['keyword','intent','volume','kd','cpc','opportunity','url','marketName']:Object.keys(view[0]||{}).filter(x=>x!=='raw')
- const pages=Math.max(1,Math.ceil(view.length/50));page=Math.max(0,Math.min(pages-1,page))
- $('head').innerHTML='<tr>'+cols.map(k=>'<th data-sort="'+k+'">'+esc(names[k]||k.replace(/([A-Z])/g,' $1').replace(/^./,x=>x.toUpperCase()))+(sort===k?dir===1?' ↑':' ↓':'')+'</th>').join('')+'</tr>'
- $('rows').innerHTML=view.slice(page*50,page*50+50).map((r,i)=>'<tr>'+cols.map((k,j)=>{
- let v=r[k],index=i+page*50
- if(!j)return '<td>'+(r.keyword?'<button class="star '+(isStar(r)?'on':'')+'" aria-label="Save or remove keyword" data-star="'+index+'">'+(isStar(r)?'★':'☆')+'</button>':'')+'<button class=kw data-open="'+index+'">'+esc(String(v||'Details').slice(0,95))+'</button></td>'
- if(['url','destination'].includes(k))return '<td>'+link(v)+'</td>'
- if(k==='intent')return '<td><span class="pill '+esc(v?.[0]?.toUpperCase())+'">'+num(v)+'</span></td>'
- if(k==='kd')return '<td>'+num(v)+'</td>'
- return '<td>'+(v==null?'—':['cpc','value'].includes(k)?'$'+Number(v).toFixed(2):typeof v==='string'?esc(v.slice(0,75)):num(v))+'</td>'
- }).join('')+'</tr>').join('')||'<tr><td class=setup colspan=18>'+(!report&&tab!=='saved'?'Enter a domain above to review pricing before your first search.':'No matching rows. Check filters and report coverage.')+'</td></tr>'
- $('page').textContent=view.length.toLocaleString()+' results · '+(page+1)+' / '+pages
- $('prev').disabled=!page;$('next').disabled=page>=pages-1;$('export').disabled=!view.length
+function graph(rows,keys){
+ if(!rows.length)return ''
+ return '<article class=pad>'+keys.map(k=>{
+ const max=Math.max(1,...rows.map(t=>Number(t[k])||0))
+ return '<b>'+esc(k)+'</b><div class=trend>'+rows.map(t=>'<button data-point="'+esc((t.month||t.date)+' · '+k+' · '+num(t[k]))+'" title="'+esc((t.month||t.date)+' · '+num(t[k]))+'" style="height:'+Math.max(2,100*(Number(t[k])||0)/max)+'%"></button>').join('')+'</div><small>'+esc(rows[0].month||rows[0].date)+' — '+esc(rows.at(-1).month||rows.at(-1).date)+'</small>'
+ }).join('<hr>')+'<p class=legend>Choose a bar for its value</p></article>'
+}
+async function render(){
+ const r=report,c=r.cfg,live=['queued','running','waiting'].includes(r.status)
+ hidden('report',live)
+ const can=['paused','review','failed','blocked'].includes(r.status)&&!r.unknown
+ $('info').innerHTML='<b>'+esc(title(c))+'</b> '+esc(r.status)+' · '+money(r.reported)+' reported'+(r.cost!==r.reported?' · '+money(r.cost)+' incl. reserves':'')+'<span class=push></span>'+(live?button('pause','Pause')+button('cancelJob','Cancel'):can?button('resume','Review remaining '+money(r.remaining),'blue'):'')+(!live?button('refresh','Refresh data')+button('remove','Delete report'):'')
+ $('error').textContent=r.error||''
+ const groups=r.groups.map(g=>g.side+' · '+label[g.kind]+' '+g.loaded+' / '+(g.total??g.goal)+(g.progress?' · '+g.progress.pages_crawled+' crawled':''))
+ const partial=r.groups.some(g=>!g.done||g.total==null||g.total>g.loaded||g.loaded===0)
+ $('coverage').textContent=groups.join(' | ')+(partial?' · Limited coverage. Gaps are provisional.':'')
+ $('cards').innerHTML=(c.mode==='domain'?[c.a,c.b].filter(Boolean).map((site,i)=>{
+ const side='AB'[i],metric=k=>r.groups.find(g=>g.side===side&&g.kind===k)?.metrics||{},a=metric('organic'),p=metric('paid')
+ return '<article class="'+(i?'b':'')+'"><div class=row><b class=badge>'+side+'</b><strong>'+esc(site)+'</strong><small class=push>Google · '+markets[c.market]+'</small></div>'+metrics({'Organic traffic':a.etv,'Organic terms':a.count,'Paid traffic':p.etv,'Paid terms':p.count})+'<details><summary>Traffic value and ranking distribution</summary>'+metrics({'Organic value':a.estimated_paid_traffic_cost,'Paid value':p.estimated_paid_traffic_cost,'Top 1':a.pos_1,'2–3':a.pos_2_3,'4–10':a.pos_4_10,'11–20':a.pos_11_20,'New':a.is_new,'Lost':a.is_lost,'Improved':a.is_up,'Declined':a.is_down})+'</details></article>'
+ }):[]).join('')
+ $('graph').innerHTML=''
+ if(live){
+ $('graph').innerHTML='<article>'+groups.map((x,i)=>'<p>'+esc(x)+' <progress value="'+r.groups[i].loaded+'" max="'+Math.max(1,r.groups[i].goal)+'"></progress></p>').join('')+'</article>'
+ timer=setTimeout(async()=>{const current=await api('report',{id:r.id});if(report?.id===r.id){report=current;await render()}},1700)
+ }
+ for(const [id,action] of [['pause','pause'],['cancelJob','cancel'],['remove','remove']])if($(id))$(id).onclick=async()=>{
+ if(!confirm(action==='remove'?'Delete report data? Usage records remain.':'Stop after any submitted request? Provider crawls already accepted may continue.'))return
+ await api('control',{id:r.id,action});if(action==='remove'){report=null;await dashboard()}else await openReport(r.id)
+ }
+ if(!live)$('refresh').onclick=()=>{fill(c);quote()}
+ if(can)$('resume').onclick=()=>quote(false,r)
+ if(live)return
+ await dashboard()
+ if(report?.id!==r.id)return
+ await draw()
 }
 function reset(){
- $('q').value='';for(const id of ['scope','vol','kd','intent','pos'])$(id).selectedIndex=0
- page=0;dir=-1;sort=tab==='opportunities'?'opportunity':['ideas','organic','paid','gaps','saved'].includes(tab)?'volume':''
+ for(const k of filters)if(k!=='size')$(k).value=k==='match'?'b':''
+ $('long').checked=false;offset=0;sort='seq';asc=true;selected.clear()
 }
-$('clear').onclick=()=>{reset();draw()}
-$('tabs').onclick=e=>{if(e.target.dataset.tab){tab=e.target.dataset.tab;reset();render()}}
-$('head').onclick=e=>{const k=e.target.dataset.sort;if(k){dir=sort===k?-dir:k.startsWith('rank')||k==='keyword'?1:-1;sort=k;page=0;draw()}}
-for(const id of ['q','pos','vol','kd','intent','scope'])$(id).oninput=()=>{page=0;draw()}
-$('prev').onclick=()=>{page--;draw()};$('next').onclick=()=>{page++;draw()}
-function isStar(r){return stars.find(x=>x.keyword===r.keyword&&x.marketName===(r.marketName||markets[report?.market]))}
+function filter(){
+ const f={id:report.id,channel,view,offset,sort,asc,long:$('long').checked}
+ for(const k of filters)if(!$(k).hidden)f[k]=v(k)
+ return f
+}
+function tabs(){
+ const kinds=[...new Set(report.groups.map(g=>g.kind))]
+ let all=kinds.map(k=>[k,'',label[k]])
+ const paired=report.cfg.b&&['organic','paid'].includes(channel)
+ if(paired)all.push([channel,'comparison','Compare'],[channel,'gaps','Keyword gaps'])
+ if(channel==='organic')all.push([channel,'opportunities','Opportunities'])
+ if(['organic','paid'].includes(channel))all.push([channel,'pages',channel==='paid'?'Ad landing pages':'Top pages'])
+ if(kinds.includes('paid')&&kinds.includes('organic'))all.push(['organic','overlap','SEO / ads · A'])
+ if(channel==='links'&&report.cfg.b)all.push(['links','prospects','Link prospects'])
+ $('tabs').innerHTML=all.map(([k,t,name])=>'<button class="'+(channel===k&&view===t?'active':'')+'" data-kind="'+k+'" data-view="'+t+'">'+esc(name)+'</button>').join('')+button('all','↓ Export all CSV','push')
+ $('all').onclick=()=>api('csv',{id:report.id,all:true},true)
+ hidden('side',!report.cfg.b||['comparison','gaps','overlap','opportunities','prospects'].includes(view))
+ hidden('match',view!=='gaps')
+ const kw=['organic','paid','lost','ideas','related'].includes(channel)&&view!=='pages'
+ for(const k of ['intent','movement','advanced'])hidden(k,!kw)
+ if(!kw)hidden('extra',true)
+}
+$('tabs').onclick=e=>{
+ const t=e.target.dataset
+ if(!t.kind)return
+ channel=t.kind;view=t.view;reset()
+ if(view==='opportunities'){sort='opportunity';asc=false}
+ if(view==='pages'){sort='clicks';asc=false}
+ if(channel==='history')$('side').value='A'
+ draw()
+}
+const names={rankA:'Rank A',rankB:'Rank B',cpc:'CPC',kd:'KD',clicks:'Est. clicks',url:'Landing page',value:'Traffic value',opportunity:'Score',previousAbsolute:'Prior abs.',change:'Δ abs.',h1:'H1',urlA:'URL A',urlB:'URL B'}
+const prefKey=()=>channel+'-'+view
+function cell(k,row){
+ const x=row[k]
+ if(x==null)return '—'
+ if(['url','urlA','urlB','destination','page'].includes(k)&&/^https?:\/\//i.test(x))return '<a class=url target=_blank rel="noopener noreferrer" href="'+esc(x)+'">'+esc(String(x).replace(/^https?:\/\//,''))+' ↗</a>'
+ if(k==='intent')return '<span class="pill '+esc(x[0]?.toUpperCase())+'">'+esc(x)+'</span>'
+ if(k==='kd'||k==='change')return '<b class="'+(k==='kd'?x<30?'good':x>=60?'bad':'sky':x>0?'good':x<0?'bad':'')+'">'+num(x)+'</b>'
+ if(k==='cpc'||k==='value')return '$'+num(x)
+ if(k==='keyword')return '<button class="star '+(data.library.stars.some(a=>a.term===x&&a.market===report.cfg.market)?'on':'')+'" data-star="1">★</button><b class=sky>'+esc(x)+'</b>'
+ if(k==='business'&&report.cfg.business&&x.toLowerCase().includes(report.cfg.business.toLowerCase()))return '<b class=good>'+esc(x)+'</b>'
+ return num(x)
+}
+async function draw(){
+ const stamp=++version;tabs()
+ const result=await api('rows',filter());if(stamp!==version)return
+ found=result.rows;total=result.count
+ const set=new Set(found.flatMap(Object.keys))
+ const pref=data.library.prefs[prefKey()]||{}
+ const order=['keyword','business','question','site','side','intent','rankA','rankB','rank','change','volume','kd','cpc','clicks','url','opportunity','movement']
+ cols=[...new Set([...order.filter(k=>set.has(k)),...set])].filter(k=>!['key','months','providerItem'].includes(k))
+ const keys=cols.filter(k=>!(pref.hide||['answer','copy','description','features','longTail','title','absolute','previousAbsolute','competition','featured']).includes(k))
+ const agg=view==='pages'
+ $('head').innerHTML='<tr><th>'+(agg?'':'<input aria-label="Select page" id=pick type=checkbox>')+'</th>'+keys.map(k=>'<th data-col="'+k+'" style="width:'+(Number(pref[k])||130)+'px">'+esc(view==='overlap'&&k.endsWith('B')?k.slice(0,-1)+' paid':view==='overlap'&&k.endsWith('A')?k.slice(0,-1)+' organic':names[k]||k.replace(/([A-Z])/g,' $1').replace(/^./,s=>s.toUpperCase()))+(k===sort?asc?' ↑':' ↓':'')+'</th>').join('')+'</tr>'
+ $('rows').innerHTML=found.map((row,i)=>'<tr data-row="'+i+'"><td>'+(agg?'':'<input type=checkbox aria-label="Select row" '+(selected.has(row.key)?'checked':'')+'>')+'</td>'+keys.map(k=>'<td title="'+esc(row[k])+'">'+cell(k,row)+'</td>').join('')+'</tr>').join('')||'<tr><td colspan="40" class=setup>No results for these filters or this coverage.</td></tr>'
+ $('page').textContent=(total?offset+1:0)+'–'+(offset+found.length)+' of '+num(total)
+ $('prev').disabled=!offset;$('next').disabled=offset+found.length>=total
+ $('graph').innerHTML=channel==='history'?graph([...found].sort((a,b)=>a.month.localeCompare(b.month)),['organic','paid','keywords']):''
+ updateSelected()
+ if($('pick'))$('pick').onchange=()=>{for(const row of found)$('pick').checked?selected.add(row.key):selected.delete(row.key);draw()}
+}
+const updateSelected=()=>{$('chosen').disabled=!selected.size;$('chosen').textContent='Selected CSV ('+selected.size+')'}
 $('rows').onclick=async e=>{
- const {star,open}=e.target.dataset
- if(star!=null){
- const r=view[star],found=isStar(r)
- if(found)stars=stars.filter(x=>x!==found)
- else stars.push({...r,marketName:markets[report.market]})
- localStorage.setItem('sd-stars',JSON.stringify(stars));draw()
+ const tr=e.target.closest('tr'),row=found[tr?.dataset.row]
+ if(!row||e.target.closest('a'))return
+ if(e.target.type==='checkbox'){e.target.checked?selected.add(row.key):selected.delete(row.key);return updateSelected()}
+ if(e.target.dataset.star){
+ const existing=data.library.stars.find(s=>s.term===row.keyword&&s.market===report.cfg.market)
+ const folder=prompt('Folder name. Leave blank to remove.',existing?.folder||'Watchlist')
+ if(folder==null)return
+ data.library=await api('library',{star:{folder,market:report.cfg.market,term:row.keyword},remove:!folder})
+ return draw()
  }
- if(open==null)return
- const r=view[open]
- if(!r.keyword)return show('<h2>'+esc(tab==='ads'?'Observed ads':tab==='audit'?'Page checks':'Result details')+'</h2>'+(tab==='audit'?'<p>'+esc(r.review)+'</p>':'')+'<pre>'+esc(JSON.stringify(r.raw,null,2))+'</pre>')
- show('<h2>'+esc(r.keyword)+'</h2><p>'+num(r.volume)+' monthly searches · Opportunity '+num(r.opportunity)+'/100</p>'+[r.A,r.B].map((v,j)=>v?'<p><b>'+('AB'[j])+' · Rank '+num(v.rank)+'</b> · '+num(v.clicks)+' estimated clicks<br>Absolute rank '+num(v.previousAbsolute)+' → '+num(v.absolute)+' · '+esc(v.updated)+'<br>'+link(v.url)+'</p>':'').join('')+'<p>'+esc(r.features)+'</p><b>Monthly search volume</b><div>'+r.months.map(([m,v])=>'<div class="row item">'+esc(m)+'<meter min=0 max="'+Math.max(1,...r.months.map(t=>t[1]))+'" value="'+Number(v)+'"></meter>'+num(v)+'</div>').join('')+'</div><div id=trail></div>')
- if(report?.mode!=='domain')return
- const kind=tab==='paid'?'paid':'organic',names=domains(),market=report.market,node=$('trail')
- node.innerHTML='<h3>Saved rank history</h3>'
- for(const h of historyList.filter(h=>h.mode==='domain'&&h.market===market).slice(0,30)){
- if(!node.isConnected)break
- const prior=await store('reports','get',h.id)
- for(const g of prior.groups.filter(g=>g.x.kind===kind&&names.includes(g.x.domain))){
- const hit=g.items.find(i=>i.keyword_data?.keyword===r.keyword)
- if(hit)node.insertAdjacentHTML('beforeend','<p>'+esc(new Date(h.time).toLocaleDateString())+' · '+esc(g.x.domain)+' · #'+num(keyword(hit).rank)+'</p>')
+ if(view==='pages'){view='';reset();$('q').value=row.url||'';$('side').value=row.side;return draw()}
+ const [side,seq]=row.key.split(':')
+ const detail=await api('detail',{id:report.id,side,seq,channel})
+ const term=row.keyword||row.business||row.query
+ let trend=[]
+ if(term)trend=await api('trend',{term,channel,market:report.cfg.market,city:report.cfg.city,query:report.cfg.query})
+ show('<h2>'+esc(term||'Result details')+'</h2>'+Object.entries(row).filter(([k,x])=>x!=null&&!['months','key','keyword'].includes(k)).map(([k,x])=>'<div class=item><b>'+esc(names[k]||k)+'</b> · '+cell(k,row)+'</div>').join('')+
+ (row.months?.length?graph(row.months.map(([month,volume])=>({month,volume})),['volume']):'')+
+ (trend.length?'<h3>Previous observations</h3>'+trend.map(t=>'<p>'+esc(t.date)+' · '+esc(t.site||report.cfg.city)+' · Rank '+num(t.rank)+'</p>').join(''):'')+
+ '<details><summary>Provider fields</summary><pre>'+esc(JSON.stringify(detail.raw,null,2))+'</pre></details>')
+}
+$('head').onclick=e=>{
+ let k=e.target.dataset.col;if(!k)return
+ if(k==='keyword')k='label'
+ asc=sort===k?!asc:k.startsWith('rank');sort=k;offset=0;draw()
+}
+$('columns').onclick=()=>{
+ const pref=data.library.prefs[prefKey()]||{}
+ show('<h2>Table columns</h2>'+cols.map(k=>'<label class=line><input type=checkbox data-key="'+k+'" '+($('head').querySelector('[data-col="'+k+'"]')?'checked':'')+'>'+esc(names[k]||k)+' <input type=number min=55 max=850 value="'+(Number(pref[k])||130)+'" aria-label="Column width"> px</label>').join('')+button('apply','Save layout','blue'))
+ $('apply').onclick=async()=>{
+ const hide=[]
+ for(const el of $('body').querySelectorAll('[data-key]')){
+ if(!el.checked)hide.push(el.dataset.key)
+ pref[el.dataset.key]=Math.min(850,Math.max(55,+el.nextElementSibling.value))
  }
+ if(hide.length===cols.length)return error('Choose at least one column.')
+ data.library.prefs[prefKey()]={...pref,hide}
+ data.library=await api('library',{prefs:data.library.prefs});close();draw()
  }
 }
-function download(list,name){
- const a=document.createElement('a')
- a.href=URL.createObjectURL(new Blob([csv(list)],{type:'text/csv;charset=utf-8'}))
- a.download='SEODaddy-'+name+'-'+new Date().toISOString().slice(0,10)+'.csv'
- a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+$('advanced').onclick=()=>$('extra').hidden=!$('extra').hidden
+let delay
+for(const k of [...filters,'long'])$(k).oninput=()=>{offset=0;selected.clear();clearTimeout(delay);delay=setTimeout(draw,220)}
+$('clear').onclick=()=>{reset();draw()}
+$('next').onclick=()=>{offset+=+v('size');draw()}
+$('prev').onclick=()=>{offset=Math.max(0,offset-v('size'));draw()}
+$('export').onclick=()=>api('csv',filter(),true)
+$('chosen').onclick=()=>api('csv',{...filter(),selected:[...selected]},true)
+$('home').onclick=async()=>{report=null;clearTimeout(timer);await dashboard()}
+$('archive').onclick=async()=>{
+ await dashboard()
+ show('<h2>Report history</h2><input type=search id=lookup placeholder="Filter by project, website or keyword"><div id=prior>'+reportLinks(data.reports)+'</div>')
+ $('lookup').oninput=()=>$('prior').innerHTML=reportLinks(data.reports.filter(r=>(title(r.cfg)+' '+r.cfg.project).toLowerCase().includes(v('lookup').toLowerCase())))
 }
-$('export').onclick=()=>download(view.map(r=>({search:report?.label,market:report?.market,...r})),tab)
-function fullExport(){
- const list=[]
- for(const g of groups()){
- const {domain,kind,market}=g.x
- const about={report:report.label,retrieved:new Date(report.time).toISOString(),totalCostUSD:report.cost/1e6,domain,kind,market:kind==='maps'?g.x.city:['audit','links'].includes(kind)?'Global':markets[market],coverage:g.state,total:g.total}
- list.push({...about,record:'summary',parameters:g.x,providerMetadata:g.meta,requests:g.calls})
- for(const i of g.items){
- const fields=['paid','organic','ideas'].includes(kind)?keyword(i):other(kind,i,domain)
- list.push({...about,record:'result',...fields,providerItem:i})
- }
- }
- download(list,report.mode+'-all')
+document.addEventListener('click',e=>{
+ if(e.target.dataset.open)openReport(e.target.dataset.open)
+ if(e.target.dataset.point)e.target.closest('article').querySelector('.legend').textContent=e.target.dataset.point
+})
+function costs(){
+ show('<h2>API usage</h2>'+metrics({'Reported':money(data.usage.spent),'Today UTC':money(data.usage.today),'Reserved':money(data.usage.reserved),'Balance est.':money(data.account?.balance)})+'<p>Today includes unconfirmed charges. Provider-billed crawls can continue after cancellation.</p>'+button('ledger','Export usage CSV')+'<h3>Scheduled monitoring</h3>'+data.plans.map((p,i)=>'<div class=item>'+esc(title(p.cfg))+' · every '+p.days+' days · '+money(p.left)+' remaining<br>'+date(p.due)+' '+esc(p.error)+' <button data-unschedule="'+i+'">Stop</button></div>').join('')+'<h3>Recent requests</h3>'+data.ledger.map(t=>'<div class=item>'+date(t.created)+' · '+esc(t.kind)+' · '+esc(t.outcome)+'<br>Estimate '+money(t.estimate)+' · Reported '+money(t.actual)+'</div>').join(''))
+ $('ledger').onclick=()=>api('ledger',{},true)
+ for(const b of $('body').querySelectorAll('[data-unschedule]'))b.onclick=async()=>{await api('schedule',{remove:data.plans[b.dataset.unschedule].id});await dashboard();costs()}
 }
-$('saved').onclick=()=>{report=null;tab='saved';reset();render();message('')}
-$('home').onclick=()=>{$('mode').value='domain';config();if(report?.mode!=='domain'){tab='';report=null;reset();render()}$('a').focus()}
-$('archive').onclick=()=>{
- show('<h2>Search history</h2><p>Stored on this browser · Reported charges '+usd(historyList.reduce((n,h)=>n+h.cost,0))+'</p>'+historyList.map((h,i)=>'<div class=item><b>'+esc(h.label)+'</b><p>'+esc(modes[h.mode])+' · '+esc(new Date(h.time).toLocaleString())+' · '+usd(h.cost)+'</p><button data-load="'+i+'">Open report</button> <button data-delete="'+i+'">Remove</button></div>').join(''))
- $('body').onclick=async e=>{
- const {load,delete:del}=e.target.dataset
- if(load!=null){
- report=await store('reports','get',historyList[load].id)
- tab=report.groups[0].x.kind
- const x=report.groups[0].x
- if(report.mode==='domain'){$('limit').value=x.n===1?'0':String(x.n);$('channel').value=new Set(report.groups.map(g=>g.x.kind)).size===2?'both':x.kind}
- $('mode').value=report.mode;$('market').value=x.market;$('query').value=x.query;$('city').value=x.city;$('platform').value=x.platform
- $('a').value=domains()[0]||'';$('b').value=domains()[1]||''
- config();reset();render();message('');close()
- }
- if(del!=null&&confirm('Remove this saved report from this browser?')){
- const id=historyList[del].id;await store('reports','delete',id);await store('index','delete',id);historyList.splice(del,1);$('archive').click()
- }
- }
+$('usage').onclick=async()=>{await dashboard();costs()}
+$('settings').onclick=()=>{
+ show('<h2>DataForSEO settings</h2><p>Credentials are managed in Replit Secrets. Last balance check · '+(data.account?date(data.account.checked):'Never')+'</p>'+button('test','Test connection')+'<p id=connection></p><label>Per search · USD<input id=single type=number min=0 value="'+data.limits.single/1e6+'"></label><label>Daily total · USD, UTC<input id=daily type=number min=0 value="'+data.limits.daily/1e6+'"></label>'+button('saveLimits','Save limits','blue')+' '+button('logout','Sign out'))
+ $('test').onclick=async()=>{data.account=await api('account');$('connection').textContent='Connected · '+money(data.account.balance)}
+ $('saveLimits').onclick=async()=>{await api('limits',{single:v('single'),daily:v('daily')});close();await dashboard()}
+ $('logout').onclick=async()=>{await api('logout');location.reload()}
 }
-config()
-try{await initDB();historyList=(await store('index','getAll')).sort((a,b)=>b.time-a.time)}catch{message('Browser storage unavailable. Export reports before leaving.')}
-try{session=await (await fetch('/session')).json()}catch{message('Unable to reach the app server.')}
-reset();render()
+$('projects').onclick=()=>{
+ const projects=data.library.projects
+ show('<h2>Projects</h2>'+projects.map((p,i)=>'<div class=item><button data-project="'+i+'">'+esc(p.name)+'</button> '+esc(p.a)+' · '+esc(p.b)+' <button data-remove="'+i+'">Remove</button></div>').join('')+'<h3>Save a website pair</h3><input id=pname placeholder="Project name"><input id=pa placeholder="Primary domain" value="'+esc(v('a'))+'"><input id=pb placeholder="Competitor" value="'+esc(v('b'))+'">'+button('saveProject','Save project','blue'))
+ $('saveProject').onclick=async()=>{data.library=await api('library',{project:{name:v('pname'),a:v('pa'),b:v('pb')}});showProjects();$('project').value=v('pname');$('project').onchange();close()}
+ for(const b of $('body').querySelectorAll('[data-project]'))b.onclick=()=>{$('project').value=projects[b.dataset.project].name;$('project').onchange();close()}
+ for(const b of $('body').querySelectorAll('[data-remove]'))b.onclick=async()=>{data.library=await api('library',{project:projects[b.dataset.remove],remove:true});showProjects();$('projects').click()}
+}
+$('saved').onclick=()=>{
+ const stars=data.library.stars
+ show('<h2>Saved keywords</h2>'+button('starCsv','Export saved CSV')+'<input id=folder placeholder="Filter keywords or folders">'+stars.map((t,i)=>'<div class=item>'+esc(t.folder)+' · '+esc(t.term)+' · '+markets[t.market]+' <button data-track="'+i+'">Track</button> <button data-forget="'+i+'">Remove</button></div>').join('')+'<p>Track opens the rank form. Review the cost for a single check or authorize a schedule.</p>')
+ $('starCsv').onclick=()=>api('stars',{},true)
+ $('folder').oninput=()=>{for(const row of $('body').querySelectorAll('.item'))row.hidden=!row.textContent.toLowerCase().includes(v('folder').toLowerCase())}
+ for(const b of $('body').querySelectorAll('[data-track]'))b.onclick=()=>{const t=stars[b.dataset.track];fill({mode:'rank',query:t.term,market:t.market});close();$('a').focus()}
+ for(const b of $('body').querySelectorAll('[data-forget]'))b.onclick=async()=>{data.library=await api('library',{star:stars[b.dataset.forget],remove:true});$('saved').click()}
+}
+try{
+ const session=await (await fetch('/session')).json()
+ if(!session.signed){
+ hidden('gate',false);for(const b of document.querySelectorAll('header button'))b.hidden=true
+ $('gate').innerHTML='<h1>Private workspace</h1><p>'+(session.ready?'Use the owner’s Replit account to access SEODaddy.</p><a class=blue href="/login">Continue with Replit</a>':'Finish the Replit configuration in README.md and restart the server.</p>')
+ }else{hidden('workspace',false);config();await dashboard()}
+}catch(e){hidden('gate',false);$('gate').textContent='Cannot load the workspace. Check database and deployment settings.'}

@@ -1,0 +1,50 @@
+// Drive the actual frontend controller through a small DOM fixture against the real local HTTP API.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {database} from './database.js'
+import {createServer} from './server.js'
+import {jobs} from './jobs.js'
+test('Dashboard, approved quote, page retrieval and result rendering',async t=>{
+ const db=await database(':memory:')
+ let charges=0
+ const jobsApi=jobs(db,async(path,x)=>{
+  if(!x)return {result:{money:{balance:100}}}
+  charges++
+  return {cost:12120,result:{total_count:2,metrics:{organic:{count:2,etv:38}},items:[{keyword_data:{keyword:'boots '+x.offset,keyword_info:{search_volume:250}},ranked_serp_element:{serp_item:{rank_group:1}}}]}}
+ })
+ const s=createServer(db,jobsApi,{ready:true,owner:async()=>true})
+ await new Promise(resolve=>s.listen(0,'127.0.0.1',resolve))
+ const root='http://127.0.0.1:'+s.address().port
+ const real=fetch
+ t.after(()=>{s.close();db.close();global.fetch=real})
+ global.fetch=(path,opts)=>real(root+path,opts)
+ const nodes={}
+ function make(id){
+ const node={id,hidden:false,value:'',style:{},dataset:{},showModal(){this.open=true},close(){this.open=false},
+ set innerHTML(s){this.html=s;for(const m of s.matchAll(/\sid=["']?([a-zA-Z0-9_-]+)/g))make(m[1])},get innerHTML(){return this.html||''}}
+ nodes[id]=node;return node
+ }
+ make('document').innerHTML=readFileSync('public/index.html','utf8')
+ global.window={addEventListener(){}}
+ global.document={getElementById:k=>nodes[k],addEventListener(){}}
+ for(const [k,value] of Object.entries({mode:'domain',limit:'all',channel:'organic',market:'2840',size:'50',a:'example.com'}))nodes[k].value=value
+ await import('./public/app.js')
+ assert.match(nodes.cards.innerHTML,/Recent reports/)
+ const wait=async fn=>{for(let i=0;i<120;i++){if(fn())return;await new Promise(r=>setTimeout(r,25))}assert.fail(nodes.error.textContent||nodes.warning?.textContent||'UI timeout')}
+ nodes.search.onsubmit({preventDefault(){}})
+ await wait(()=>nodes.approve)
+ assert.match(nodes.body.innerHTML,/0.01212/)
+ assert.equal(charges,0)
+ await nodes.approve.onclick()
+ await jobsApi.tick()
+ await wait(()=>nodes.resume)
+ assert.equal(charges,1)
+ await nodes.resume.onclick()
+ assert.match(nodes.body.innerHTML,/2 available/)
+ await nodes.approve.onclick()
+ await jobsApi.tick()
+ await wait(()=>nodes.rows.innerHTML.includes('boots 1'))
+ assert.equal(charges,2)
+ assert.match(nodes.page.textContent,/of 2/)
+})

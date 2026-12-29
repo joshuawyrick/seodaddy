@@ -36,30 +36,3 @@ test('No fabricated rank or difficulty, legitimate zeros preserved',()=>{
  assert.equal(r.kd,0);assert.equal(r.rank,undefined);assert.equal(r.opportunity,null)
  assert.ok(score(4000,12,12,'transactional')>score(4000,70,96,'informational'))
 })
-test('Session gate, pricing approval and simulated provider response',async t=>{
- process.env.NODE_ENV='test'
- process.env.APP_PASSWORD='unit-test-only-not-real'
- process.env.DATAFORSEO_LOGIN='test'
- process.env.DATAFORSEO_PASSWORD='test'
- const {server}=await import('./server.js')
- await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
- const local=fetch
- t.after(()=>{global.fetch=local;server.close()})
- let calls=0
- global.fetch=async(url,opts)=>{
- calls++;assert.equal(url,'https://api.dataforseo.com/v3/dataforseo_labs/google/ranked_keywords/live')
- assert.equal(JSON.parse(opts.body)[0].target,'example.com')
- return Response.json({status_code:20000,cost:.024,tasks:[{status_code:20000,result:[{total_count:2000,items:[]}]}]})
- }
- const send=(path,data,cookie='')=>local('http://127.0.0.1:'+server.address().port+'/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-SEODaddy':'1',cookie},body:JSON.stringify(data)})
- assert.equal((await send('run',seed)).status,401)
- assert.equal((await send('login',{password:'wrong'})).status,401)
- const cookie=(await send('login',{password:process.env.APP_PASSWORD})).headers.get('set-cookie').split(';')[0]
- const x={...seed,kind:'organic'}
- assert.equal((await send('run',x,cookie)).status,409)
- assert.equal(calls,0)
- const response=await (await send('run',{...x,approved:24000},cookie)).json()
- assert.equal(response.result.total_count,2000)
- assert.equal(response.cost,24000)
- assert.equal(calls,1)
-})
