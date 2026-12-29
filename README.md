@@ -1,4 +1,4 @@
-# SEODaddy 2
+# SEODaddy 2.1
 
 A single-owner SEO research app for Replit, with PostgreSQL storage, background jobs and server-side DataForSEO calls. The browser does not hold API credentials. The included image is the supplied SEODaddy logo.
 
@@ -11,14 +11,21 @@ Use an always-on Replit Reserved VM with one application process. Default app po
 | Setting | Value |
 | --- | --- |
 | DATABASE_URL | Dedicated PostgreSQL connection supplied by the deployment |
-| REPL_ID | Replit app ID from the runtime |
-| OWNER_REPLIT_ID | Verified account subject from Replit Auth, distinct from the app ID or username |
-| APP_ORIGIN | Exact HTTPS origin of this environment, without a path or trailing slash |
+| APP_PIN | Exactly four digits, including any leading zero |
+| DEVICE_KEY | Random 32–128 character URL-safe secret. Generate with a password manager or the command below |
 | DATAFORSEO_LOGIN | [DataForSEO API login](https://app.dataforseo.com/api-access) |
 | DATAFORSEO_PASSWORD | API password kept in Replit Secrets |
 
-Enable [Replit Auth](https://docs.replit.com/features/auth-and-identity/authentication) and set the callback URL to APP_ORIGIN followed by /api/callback. Configure the environment separately for preview and the published domain. Open the direct URL in its own tab. Use [Invite Only](https://docs.replit.com/features/publishing/private-deployments). The app additionally checks the authenticated subject against the owner for every protected route. No APP_PASSWORD or PIN is used. Sign-out removes the current session. Sessions expire in 90 days. Use separate databases for separate owners. Changing OWNER_REPLIT_ID changes access to the entire database.
+## Independent browser access
 
+No Replit account, owner ID, callback or separate password is required to sign in. To generate the private browser enrollment key, run this in your own trusted terminal and save the result directly to your password manager and Replit Secrets. Never put either secret in Git or chat.
+
+    node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+
+Open the HTTPS app in its own browser tab. On your first visit enter DEVICE_KEY and APP_PIN. Subsequently only the PIN is needed on that browser. A session lasts up to 90 days. Browser approval lasts one year from the last successful unlock. Use Settings → Pair another browser to get a single-use enrollment key valid for ten minutes. The new browser still needs your PIN. Settings → Lock ends the current session. Forget this browser removes its enrollment too. Changing either secret and restarting invalidates existing access. Five failed PINs with a recognized key or browser trigger a persistent 15-minute lockout.
+
+Preview and published URLs have separate cookies. Replit private publishing adds an independent platform login. For standalone use, after owner approval publish to a public HTTPS URL with the in-app gate enabled and working. Only the sign-in shell is intended for visitors. Use separate development and production secrets and databases. Preserve the existing owner database.
+ 
 Server startup applies versioned migrations under a PostgreSQL advisory lock. Use a dedicated database and standard provider backups. Never share exports or the database publicly. Credentials are only needed in Secrets. Browser-only history from v1 remains in the original browser and is not automatically uploaded. Back up any v1 reports via CSV before retiring that environment.
 
 ## Using the dashboard
@@ -53,4 +60,4 @@ The 2,129-row example for one organic domain is $0.01212 for the first row and $
 
 ## Verification
 
-npm test runs offline. npm run check:postgres runs migrations, inserts temporary comparison rows inside a rolled-back transaction and checks the result. npm run preflight checks dependencies, OIDC discovery and PostgreSQL without SEO charges. Neither command proves owner sign-in or paid endpoint access. Validate those in the configured environment. The app intentionally fails closed if identity setup is incomplete. Never switch to an unauthenticated preview server to work around missing configuration.
+npm test runs offline. npm run check:postgres runs migrations, inserts temporary comparison rows inside a rolled-back transaction and checks the result. npm run preflight checks dependencies, PIN configuration and PostgreSQL without SEO charges. Neither command proves device sign-in or paid endpoint access. Validate those in the configured environment. The app intentionally fails closed if identity setup is incomplete. Never switch to an unauthenticated preview server to work around missing configuration.

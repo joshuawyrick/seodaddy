@@ -34,13 +34,13 @@ export async function database(testFile) {
  await transaction(async q=>{
   await q('CREATE TABLE IF NOT EXISTS sd_versions (version INTEGER PRIMARY KEY)')
   const steps=[
-   [`CREATE TABLE sd_state (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
-    `CREATE TABLE reports (id TEXT PRIMARY KEY, created BIGINT, status TEXT, fingerprint TEXT, body TEXT NOT NULL)`,
-    `CREATE TABLE ledger (id TEXT PRIMARY KEY, rid TEXT, created BIGINT, kind TEXT, estimate BIGINT, actual BIGINT, outcome TEXT, provider TEXT)`,
-    `CREATE TABLE entries (rid TEXT, channel TEXT, side TEXT, seq INTEGER, term TEXT, label TEXT, address TEXT, position_n INTEGER, vol BIGINT, difficulty REAL, intent TEXT, cpc REAL, clicks DOUBLE PRECISION, points INTEGER, movement TEXT, source TEXT, data TEXT, PRIMARY KEY(rid,channel,side,seq))`,
-    `CREATE TABLE sd_sessions (id TEXT PRIMARY KEY, subject TEXT, expires BIGINT, body TEXT)`,
-    `CREATE TABLE plans (id TEXT PRIMARY KEY, due BIGINT, body TEXT)`],
-   ['CREATE INDEX sd_term ON entries(rid,channel,term,side)','CREATE INDEX sd_rank ON entries(rid,channel,vol)','CREATE INDEX sd_history ON entries(term,channel,rid)','CREATE INDEX sd_cost ON ledger(created)','CREATE INDEX sd_job ON reports(status,created)','CREATE INDEX sd_cache ON reports(fingerprint,created)','CREATE INDEX sd_ref ON entries(rid,channel,source,side)']
+   [`CREATE TABLE IF NOT EXISTS sd_state (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, created BIGINT, status TEXT, fingerprint TEXT, body TEXT NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS ledger (id TEXT PRIMARY KEY, rid TEXT, created BIGINT, kind TEXT, estimate BIGINT, actual BIGINT, outcome TEXT, provider TEXT)`,
+    `CREATE TABLE IF NOT EXISTS entries (rid TEXT, channel TEXT, side TEXT, seq INTEGER, term TEXT, label TEXT, address TEXT, position_n INTEGER, vol BIGINT, difficulty REAL, intent TEXT, cpc REAL, clicks DOUBLE PRECISION, points INTEGER, movement TEXT, source TEXT, data TEXT, PRIMARY KEY(rid,channel,side,seq))`,
+    `CREATE TABLE IF NOT EXISTS sd_sessions (id TEXT PRIMARY KEY, subject TEXT, expires BIGINT, body TEXT)`,
+    `CREATE TABLE IF NOT EXISTS plans (id TEXT PRIMARY KEY, due BIGINT, body TEXT)`],
+   ['CREATE INDEX IF NOT EXISTS sd_term ON entries(rid,channel,term,side)','CREATE INDEX IF NOT EXISTS sd_rank ON entries(rid,channel,vol)','CREATE INDEX IF NOT EXISTS sd_history ON entries(term,channel,rid)','CREATE INDEX IF NOT EXISTS sd_cost ON ledger(created)','CREATE INDEX IF NOT EXISTS sd_job ON reports(status,created)','CREATE INDEX IF NOT EXISTS sd_cache ON reports(fingerprint,created)','CREATE INDEX IF NOT EXISTS sd_ref ON entries(rid,channel,source,side)']
   ]
   for(const [i,step] of steps.entries())if(!(await q('SELECT version FROM sd_versions WHERE version=?',[i+1])).length){
    for(const s of step)await q(s)

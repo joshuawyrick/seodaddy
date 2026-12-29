@@ -19,20 +19,17 @@ export function createServer(db,j,auth=authentication(db),wake=()=>{}){
  function send(data,status=200){res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data))}
  try{
  if(req.method==='GET'&&Object.hasOwn(files,path)){const [m,b]=files[path];res.writeHead(200,{'Content-Type':m+'; charset=utf-8'});return res.end(b)}
- if(req.method==='GET'&&['/login','/api/callback'].includes(path)){
-  try{return await auth.handle(path,req,res)}catch{return send({error:'Check Replit Auth, authorized deployment origin and callback configuration.'},403)}
- }
  const signed=await auth.owner(req)
- if(req.method==='GET'&&path==='/session')return send({ready:auth.ready,signed})
- if(!signed)return send({error:'Sign in with the authorized Replit account.'},401)
+ if(req.method==='GET'&&path==='/session')return send({ready:auth.ready,signed,paired:await auth.paired?.(req)})
+ if(!signed&&path!=='/login')return send({error:'Unlock SEODaddy first.'},401)
  let x
  if(req.method==='GET'&&path.startsWith('/download/')){
   const [ticket]=await q("DELETE FROM sd_sessions WHERE id=? AND subject='download' AND expires>? RETURNING body",[path.slice(10),Date.now()])
   if(!ticket)return send({error:'Expired export. Try again.'},410)
   const saved=JSON.parse(ticket.body);path='/'+saved.path;x=saved.params
  }else{
- if(req.method!=='POST'||req.headers['content-type']!=='application/json'||req.headers['x-seodaddy']!=='1'||(req.headers.origin&&req.headers.origin!==process.env.APP_ORIGIN)||req.headers['sec-fetch-site']==='cross-site')return send({},403)
- if(path==='/logout')return auth.handle(path,req,res)
+ if(req.method!=='POST'||req.headers['content-type']!=='application/json'||req.headers['x-seodaddy']!=='1'||(req.headers.origin&&req.headers.origin!=='https://'+req.headers.host)||req.headers['sec-fetch-site']==='cross-site')return send({},403)
+
  let raw=''
  req.setEncoding('utf8')
  for await(const c of req){raw+=c;if(raw.length>128000)return send({},413)}
@@ -40,6 +37,12 @@ export function createServer(db,j,auth=authentication(db),wake=()=>{}){
  }
  const id=x.id
  switch(path){
+ case '/login':{
+  const result=await auth.login(req,res,x)
+  return send(result,result.status||200)
+ }
+ case '/logout':return send(await auth.logout(req,res,x.forget===true))
+ case '/pair':return send(await auth.invite())
  case '/download':{
   if(!['ledger','csv','stars'].includes(x.path))throw Error('Invalid export')
   if(x.path==='csv'){
