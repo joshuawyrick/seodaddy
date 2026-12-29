@@ -20,7 +20,7 @@ export function createServer(db,j,auth=authentication(db),wake=()=>{}){
  try{
  if(req.method==='GET'&&Object.hasOwn(files,path)){const [m,b]=files[path];res.writeHead(200,{'Content-Type':m+'; charset=utf-8'});return res.end(b)}
  const signed=await auth.owner(req)
- if(req.method==='GET'&&path==='/session')return send({ready:auth.ready,signed,paired:await auth.paired?.(req)})
+ if(req.method==='GET'&&path==='/session')return send({ready:auth.ready,signed})
  if(!signed&&path!=='/login')return send({error:'Unlock SEODaddy first.'},401)
  let x
  if(req.method==='GET'&&path.startsWith('/download/')){
@@ -41,8 +41,7 @@ export function createServer(db,j,auth=authentication(db),wake=()=>{}){
   const result=await auth.login(req,res,x)
   return send(result,result.status||200)
  }
- case '/logout':return send(await auth.logout(req,res,x.forget===true))
- case '/pair':return send(await auth.invite())
+ case '/logout':return send(await auth.logout(req,res))
  case '/download':{
   if(!['ledger','csv','stars'].includes(x.path))throw Error('Invalid export')
   if(x.path==='csv'){

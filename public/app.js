@@ -279,17 +279,10 @@ function costs(){
 }
 $('usage').onclick=async()=>{await dashboard();costs()}
 $('settings').onclick=()=>{
- show('<h2>DataForSEO settings</h2><p>Credentials are managed in Replit Secrets. Last balance check · '+(data.account?date(data.account.checked):'Never')+'</p>'+button('test','Test connection')+'<p id=connection></p><label>Per search · USD<input id=single type=number min=0 value="'+data.limits.single/1e6+'"></label><label>Daily total · USD, UTC<input id=daily type=number min=0 value="'+data.limits.daily/1e6+'"></label>'+button('saveLimits','Save limits','blue')+' '+button('logout','Lock')+' '+button('pair','Pair another browser')+' '+button('forget','Forget this browser'))
+ show('<h2>DataForSEO settings</h2><p>Credentials are managed in Replit Secrets. Last balance check · '+(data.account?date(data.account.checked):'Never')+'</p>'+button('test','Test connection')+'<p id=connection></p><label>Per search · USD<input id=single type=number min=0 value="'+data.limits.single/1e6+'"></label><label>Daily total · USD, UTC<input id=daily type=number min=0 value="'+data.limits.daily/1e6+'"></label>'+button('saveLimits','Save limits','blue')+' '+button('logout','Lock'))
  $('test').onclick=async()=>{data.account=await api('account');$('connection').textContent='Connected · '+money(data.account.balance)}
  $('saveLimits').onclick=async()=>{await api('limits',{single:v('single'),daily:v('daily')});close();await dashboard()}
  $('logout').onclick=async()=>{await api('logout');location.reload()}
- $('forget').onclick=async()=>{await api('logout',{forget:true});location.reload()}
- $('pair').onclick=async()=>{
-  const {key}=await api('pair')
-  show('<h2>Pair another browser</h2><p>On the new device, open this same app URL and paste this single-use key alongside your PIN. The key expires in 10 minutes.</p><input id=invite readonly aria-label="Single-use key"><button id=copy>Copy key</button>')
-  $('invite').value=key
-  $('copy').onclick=async()=>{await navigator.clipboard.writeText(key);$('copy').textContent='Copied'}
- }
 }
 $('projects').onclick=()=>{
  const projects=data.library.projects
@@ -311,15 +304,15 @@ try{
  if(!session.signed){
  hidden('gate',false);for(const b of document.querySelectorAll('header button'))b.hidden=true
  $('gate').innerHTML='<h1>Unlock SEODaddy</h1>'+(session.ready?
- '<p>'+(session.paired?'Enter your four-digit PIN.':'First visit on this browser? Paste your private device key or a pairing key from another signed-in browser.')+'</p><form id=unlock method=post action="/login" autocomplete=off>'+
- (session.paired?'':'<label>Device key<input type=password id=deviceKey autocomplete=off required></label>')+
+ '<form id=unlock method=post action="/login" autocomplete=off>'+
+
  '<label>Four-digit PIN<input id=pin type=password inputmode=numeric pattern="[0-9]{4}" maxlength=4 minlength=4 autocomplete=off required></label><button class=blue id=enter>Unlock</button><p id=loginError class=bad role=alert></p></form>':
- '<p>The server needs APP_PIN (four digits) and DEVICE_KEY (a random URL-safe key of at least 32 characters). Set them in Secrets, then restart the app.</p>')
+ '<p>Set APP_PIN to four digits in Secrets, then restart the app.</p>')
  if(session.ready){
   $('unlock').onsubmit=async e=>{
    e.preventDefault();$('enter').disabled=true
    try{
-    await api('login',{pin:v('pin'),deviceKey:$('deviceKey')?.value})
+    await api('login',{pin:v('pin')})
     if(!(await (await fetch('/session')).json()).signed)throw Error('Open this site directly over HTTPS and allow cookies.')
     location.reload()
    }catch(err){$('loginError').textContent=err.message;$('pin').value='';$('enter').disabled=false}

@@ -1,5 +1,5 @@
 {
- "name":"seodaddy","version":"2.1.0","private":true,"type":"module",
+ "name":"seodaddy","version":"2.2.0","private":true,"type":"module",
  "engines":{"node":">=22.16.0"},
  "scripts":{"start":"node server.js","test":"node --test","check:postgres":"node postgres-check.js","preflight":"node preflight.js"},
  "dependencies":{"pg":"^8.16.3"}
