@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SEODaddy · Search intelligence</title><link rel="stylesheet" href="/style.css"><script type=module src="/app.js"></script></head>
+<body>
+<header><div class="bar"><img src="/logo.webp" alt="SEODaddy"><button id=home class=active>▦ &nbsp; Domain research</button><button id=saved>☆ &nbsp; Saved keywords</button><button id=archive>History</button><button class="push" id=settings>⚙ &nbsp; DataForSEO</button></div></header>
+<main>
+<section id=hero>
+<div class=row><h1 id=title>Search visibility</h1><select id=mode class=push aria-label="Research tool"></select></div>
+<form id=search>
+<div class="row inputs">
+<label id=abox><b>A</b><input aria-label="Website A" id=a placeholder="Website URL" required></label>
+<button id=swap type=button title="Swap domains">⇄</button>
+<label id=bbox><b>B</b><input aria-label="Website B" id=b placeholder="Compare another website"></label>
+<label id=querybox hidden><input aria-label="Keyword" id=query placeholder="Search keyword"></label>
+<label id=citybox hidden><input aria-label="Maps location" id=city value="Bakersfield,California,United States"></label>
+<select id=market aria-label=Market><option value=2840>US · English</option><option value=2124>CA · English</option><option value=2826>UK · English</option><option value=2036>AU · English</option></select>
+<select id=platform hidden aria-label="AI engine"><option value=google>Google AI Overviews</option><option value=chat_gpt>ChatGPT</option></select>
+<button class=blue id=run>⌕ &nbsp; Review cost</button>
+</div>
+<div class="row low"><select id=limit aria-label="Rows per domain and channel"><option value=0>All keywords</option><option value=100>Top 100</option><option value=250>Top 250</option><option value=1000>Top 1,000</option></select><select id=channel aria-label=Channels><option value=both>Organic + paid</option><option value=organic>Organic</option><option value=paid>Paid</option></select><span id=hint></span><strong class=push id=estimate></strong></div>
+</form>
+</section>
+<div id=info class=row role=status></div><div id=error role=alert></div>
+<div id=cards></div>
+<section id=report>
+<nav id=tabs></nav>
+<div class=filters><input type=search placeholder="Filter results" id=q aria-label="Filter results">
+<select id=pos aria-label=Position><option value=0>All positions</option><option value=3>Top 3</option><option value=10>Top 10</option><option value=20>Top 20</option><option value=-1>Positions 11–20</option></select>
+<select id=vol aria-label=Volume><option value=0>Volume</option><option value=100>100+</option><option value=1000>1,000+</option><option value=10000>10,000+</option></select>
+<select id=kd aria-label=Difficulty><option value=101>All KD</option><option value=29>Easy · 0–29</option><option value=49>KD ≤ 49</option><option value=69>KD ≤ 69</option></select>
+<select id=intent aria-label=Intent><option value="">All intents</option><option>Transactional</option><option>Commercial</option><option>Informational</option><option>Navigational</option></select>
+<select id=scope aria-label="Domain filter"></select><button id=clear>↻ Reset</button><button class=push id=export>↓ View CSV</button></div>
+<div class=scroll><table><thead id=head></thead><tbody id=rows></tbody></table></div>
+<footer><span id=coverage></span><button id=more hidden>Review remaining cost</button><span class=push></span><button id=prev>‹</button><span id=page></span><button id=next>›</button></footer>
+</section>
+<details><summary>About the data and scores</summary><p>Search volume and clicks are monthly estimates. Paid results show observed ads. Traffic value estimates what equivalent clicks might cost. Actual bids, budgets and conversions are private. Ranks compare the same type of result. Absolute positions count all SERP features.</p><p>Opportunity is a heuristic from 0 to 100. It weights search demand 35%, ease 30%, buying intent 20% and ranking potential 15%. A rank of 11–20 earns the highest potential. Compare sites with A as your site. A dash means unavailable. Filtered comparisons use loaded rows, with A preferred unless B is selected. Monthly history shows domain metrics. Select a keyword for rank changes across your saved searches.</p><p>Reports and stars are saved in this browser. Export all CSV includes each provider item as JSON plus structured columns. Keep exports private. Costs use published standard rates. Your DataForSEO ledger is authoritative.</p></details>
+</main>
+<dialog id=modal><button id=close>Close</button><div id=body></div></dialog>
+</body></html>
