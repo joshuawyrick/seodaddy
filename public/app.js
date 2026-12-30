@@ -237,6 +237,40 @@ function cell(k,row){
  return num(x)
 }
 function columnName(k){return esc(view==='overlap'&&k.endsWith('B')?k.slice(0,-1)+' paid':view==='overlap'&&k.endsWith('A')?k.slice(0,-1)+' organic':scoreName(k)||k.replace(/([A-Z])/g,' $1').replace(/^./,s=>s.toUpperCase()))}
+const glossary={
+ kd:['Keyword difficulty','Lower means easier · 0–100','DataForSEO estimates how difficult it is to reach Google’s top 10 organic results in this market, largely from backlinks to the pages and domains already ranking. A zero is a real score. Brand preference and search intent can still make a term difficult.'],
+ pkd:['Personalized keyword difficulty','Lower means easier · 0–100','SEODaddy combines KD (up to 40 points), distance below the top 10 (up to 45) and navigational intent outside the top 10 (15). This estimate uses the site’s recorded rank. It does not audit the site or predict a probability.'],
+ opportunity:['Keyword opportunity score','Higher means more promising · 0–100','SEODaddy prioritizes keywords by monthly demand (35 points), ease based on PKD (30), intent (20) and ranking potential (15). Positions 11–20 get the largest boost. Top 10 terms get a discount because they already rank well. This is a priority score, not a traffic forecast.'],
+ generic:['Keyword score','Higher means more promising · 0–100','This general estimate combines demand, standard KD, intent and rank potential. Only organic reports use personalized difficulty.'],
+ rank:['Rank','Position 1 is highest','The site’s position among results of the same type in the report snapshot. Organic positions and ad positions are counted separately.'],
+ volume:['Monthly search volume','Estimated searches per month','How often people search Google for the keyword in the selected market. These searches can lead to many different websites.'],
+ intent:['Search intent','What the searcher wants','Informational searches seek an answer. Commercial searches compare options. Transactional searches suggest readiness to act. Navigational searches look for a specific brand or website.'],
+ cpc:['Cost per click','Estimated USD per ad click','What an advertiser might pay for one Google Ads click on this keyword. This is separate from the cost of running a report.'],
+ clicks:['Estimated clicks','Estimated monthly traffic','The estimated clicks this result receives from the keyword, based on search demand and its position. Fractions are possible. Actual analytics can differ.'],
+ value:['Traffic value','Estimated USD per month','An estimate of what equivalent traffic would cost through paid search. It does not measure revenue or actual ad spend.'],
+ movement:['Rank movement','Change since the previous observation','Improved means the result moved closer to the top. Declined means it moved down. New or lost reflects visibility between snapshots.'],
+ change:['Absolute rank change','Positive means improved','Previous absolute position minus current absolute position. Absolute positions count other search features too.']
+}
+function helpKey(k){
+ if(k==='opportunity'&&channel!=='organic')return 'generic'
+ return k.replace(/[AB]$/,'')
+}
+function metricLabel(k,header=false){
+ const label=columnName(k)
+ const key=helpKey(k)
+ if(!Object.hasOwn(glossary,key))return header?label:'<span class="cardLabel">'+label+'</span>'
+ const icon='<span class="infoIcon" aria-hidden="true">i</span>'
+ return (header?label:'')+'<button type="button" class="'+(header?'headerInfo':'cardLabel')+'" data-metric="'+esc(k)+'" aria-haspopup="dialog" aria-label="Explain '+label+'">'+(header?'':label)+icon+'</button>'
+}
+function explainMetric(k,row){
+ const key=helpKey(k)
+ const [name,direction,description]=glossary[key]
+ const scored=['pkd','opportunity','kd','generic'].includes(key)
+ const site=k.endsWith('B')?report.cfg.b:row?.side==='B'?report.cfg.b:report.cfg.a
+ const detail=row?'<p class="muted">'+esc(row.keyword||'')+(site&&['pkd','opportunity','rank','clicks'].includes(key)?' · '+esc(site):'')+'</p><p class="metricValue">'+(row[k]==null?'Unavailable':cell(k,row)+(scored?' / 100':''))+'</p>':''
+ show('<h2>'+name+'</h2>'+detail+'<p class="notice"><strong>'+direction+'</strong></p><p>'+description+'</p>'+(scored?'<p class="muted">A dash means there is not enough data to show a score.</p>':''))
+ $('modal').scrollTop=0
+}
 $('tools').onclick=()=>{
  const open=$('toolsPanel').classList.toggle('open')
  $('tools').setAttribute('aria-expanded',String(open))
@@ -268,9 +302,10 @@ async function draw(){
  $('direction').textContent=asc?'↑':'↓'
  const highlights=['keyword','rank','rankA','rankB','volume','clicks','kd','pkd','pkdB','opportunityB','cpc','intent','side','url','opportunity']
  const compact=keys.includes('keyword')
+ const labels=keys.map(k=>metricLabel(k))
  const attrs=keys.map((k,i)=>' data-label="'+columnName(k)+'" class="'+(i===0||k==='keyword'?'lead ': '')+(compact&&!highlights.includes(k)&&i>0?'secondary ':'')+(k.startsWith('url')?'linkCell':'')+'"')
- $('head').innerHTML='<tr><th>'+(agg?'':'<input aria-label="Select page" id=pick type=checkbox>')+'</th>'+keys.map(k=>'<th data-col="'+k+'" style="width:'+(Number(pref[k])||130)+'px">'+columnName(k)+(k===sort?asc?' ↑':' ↓':'')+'</th>').join('')+'</tr>'
- $('rows').innerHTML=found.map((row,i)=>'<tr data-row="'+i+'"><td>'+(agg?'':'<input type=checkbox aria-label="Select row" '+(selected.has(row.key)?'checked':'')+'>')+'</td>'+keys.map((k,j)=>'<td'+attrs[j]+' title="'+esc(row[k])+'">'+cell(k,row)+'</td>').join('')+'</tr>').join('')||'<tr><td colspan="40" class=setup>No results for these filters or this coverage.</td></tr>'
+ $('head').innerHTML='<tr><th>'+(agg?'':'<input aria-label="Select page" id=pick type=checkbox>')+'</th>'+keys.map(k=>'<th data-col="'+k+'" style="width:'+(Number(pref[k])||130)+'px">'+metricLabel(k,true)+(k===sort?asc?' ↑':' ↓':'')+'</th>').join('')+'</tr>'
+ $('rows').innerHTML=found.map((row,i)=>'<tr data-row="'+i+'"><td>'+(agg?'':'<label class="rowPick"><input type=checkbox aria-label="Select row" '+(selected.has(row.key)?'checked':'')+'></label>')+'</td>'+keys.map((k,j)=>'<td'+attrs[j]+' title="'+esc(row[k])+'">'+labels[j]+cell(k,row)+'</td>').join('')+'</tr>').join('')||'<tr><td colspan="40" class=setup>No results for these filters or this coverage.</td></tr>'
  $('page').textContent=(total?offset+1:0)+'–'+(offset+found.length)+' of '+num(total)
  $('prev').disabled=!offset;$('next').disabled=offset+found.length>=total
  $('graph').innerHTML=channel==='history'?graph([...found].sort((a,b)=>a.month.localeCompare(b.month)),['organic','paid','keywords']):''
@@ -281,6 +316,9 @@ const updateSelected=()=>{$('chosen').disabled=!selected.size;$('chosen').textCo
 $('rows').onclick=async e=>{
  const tr=e.target.closest('tr'),row=found[tr?.dataset.row]
  if(!row||e.target.closest('a'))return
+ const info=e.target.closest('[data-metric]')
+ if(info)return explainMetric(info.dataset.metric,row)
+ if(e.target.closest('.rowPick')&&e.target.type!=='checkbox')return
  if(e.target.type==='checkbox'){e.target.checked?selected.add(row.key):selected.delete(row.key);return updateSelected()}
  if(e.target.dataset.star){
  const existing=data.library.stars.find(s=>s.term===row.keyword&&s.market===report.cfg.market)
@@ -302,6 +340,8 @@ $('rows').onclick=async e=>{
  '<details><summary>Provider fields</summary><pre>'+esc(JSON.stringify(detail.raw,null,2))+'</pre></details>')
 }
 $('head').onclick=e=>{
+ const info=e.target.closest('[data-metric]')
+ if(info)return explainMetric(info.dataset.metric)
  let k=e.target.dataset.col;if(!k)return
  if(k==='keyword')k='label'
  asc=sort===k?!asc:k.startsWith('rank')||k.startsWith('pkd')||k==='kd';sort=k;offset=0;draw()

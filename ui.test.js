@@ -66,6 +66,22 @@ test('Dashboard, approved quote, page retrieval and result rendering',async t=>{
  assert.match(nodes.rows.innerHTML,/data-label="PKD"/)
  assert.match(nodes.rows.innerHTML,/data-label="Opportunity"/)
  assert.equal(nodes.scoreGuide.hidden,false)
+ assert.match(nodes.rows.innerHTML,/class="rowPick"/)
+ for(const [metric,name] of [['kd','Keyword difficulty'],['pkd','Personalized keyword difficulty'],['opportunity','Keyword opportunity score'],['volume','Monthly search volume']]){
+  assert.ok(nodes.rows.innerHTML.includes('data-metric="'+metric+'"'))
+  assert.ok(nodes.head.innerHTML.includes('data-metric="'+metric+'"'))
+  const target={closest:s=>s==='tr'?{dataset:{row:0}}:s==='[data-metric]'?{dataset:{metric}}:null}
+  await nodes.rows.onclick({target})
+  assert.ok(nodes.body.innerHTML.includes(name))
+  assert.match(nodes.body.innerHTML,/boots 0/)
+  if(metric==='kd')assert.ok(nodes.body.innerHTML.includes('>0</b> / 100'))
+  nodes.close.onclick()
+  nodes.head.onclick({target})
+  assert.ok(nodes.body.innerHTML.includes(name))
+  assert.doesNotMatch(nodes.body.innerHTML,/boots 0/)
+  nodes.close.onclick()
+ }
+ assert.equal(charges,2)
  assert.match(nodes.sortField.innerHTML,/Sort by Volume/)
  nodes.switchView.onclick()
  assert.equal(nodes.switchView.textContent,"Cards")
