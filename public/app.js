@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id),v=id=>$(id).value,esc=x=>String(x??'').r
 const num=x=>x==null?'—':typeof x==='number'?x.toLocaleString('en-US',{maximumFractionDigits:2}):esc(x)
 const money=n=>n==null?'—':'$'+(Number(n)/1e6).toFixed(6).replace(/0{1,3}$/,'')
 const date=t=>new Date(+t).toLocaleString(),iso=t=>new Date(t).toISOString().slice(0,10)
-const modes={domain:'Domain research',ideas:'Keyword research',competitors:'Competitor discovery',links:'Backlinks',history:'Historical rankings · monthly totals',rank:'Rank tracking',maps:'Google Maps',audit:'Page audit',crawl:'Site crawl',ai:'AI visibility'}
+const modes={domain:'Domain research',competition:'Keyword competition',ideas:'Keyword research',competitors:'Competitor discovery',links:'Backlinks',history:'Historical rankings · monthly totals',rank:'Rank tracking',maps:'Google Maps',audit:'Page audit',crawl:'Site crawl',ai:'AI visibility'}
 const label={organic:'Organic keywords',paid:'Paid ads',lost:'Lost keywords',comparison:'Compare',gaps:'Keyword gaps',pages:'Top pages',prospects:'Link prospects',overlap:'SEO / ad overlap',opportunities:'Opportunities',summary:'Overview',linkChanges:'New & lost · 30 days',brand:'Brand mentions',related:'Related terms',...modes}
 const markets={2840:'US',2124:'CA',2826:'UK',2036:'AU'}
 const hidden=(id,flag)=>$(id).hidden=flag
@@ -47,7 +47,7 @@ $('mode').innerHTML=options(modes)
 $('from').value=iso(Date.now()-330*86400000);$('to').value=iso(Date.now())
 let comparing=false
 function config(){
- const m=v('mode'),single=['ideas','maps'].includes(m)
+ const m=v('mode'),single=['ideas','maps','competition'].includes(m)
  const canCompare=!single&&m!=='rank'
  const showBoth=canCompare&&comparing
  hidden('abox',single)
@@ -63,7 +63,7 @@ function config(){
  hidden('custom',m!=='domain'||v('limit')!=='custom')
  hidden('schedule',!['maps','rank'].includes(m))
  hidden('market',['links','audit','crawl','maps'].includes(m))
- $('hint').textContent=({domain:'Choose All keywords for a billable count check and a separate full-report quote.',ideas:'Ideas and related terms · 100 per source',links:'Summary, 30-day changes and up to 100 referring links per domain',history:'Monthly totals only. Choose Domain research for individual keywords.',maps:'Enter city, state and country in DataForSEO format',rank:'Live Google search · first 100 results',crawl:'Set the maximum pages per domain. DataForSEO continues accepted crawls even if you pause retrieval.',audit:'Enter full page URLs',ai:'Up to 100 citation records per site. ChatGPT requires US English.',competitors:'Up to 100 competing sites per domain'})[m]
+ $('hint').textContent=({competition:'Enter a keyword to compare the top 10 organic results. Review costs before paying.',domain:'Choose All keywords for a billable count check and a separate full-report quote.',ideas:'Ideas and related terms · 100 per source',links:'Summary, 30-day changes and up to 100 referring links per domain',history:'Monthly totals only. Choose Domain research for individual keywords.',maps:'Enter city, state and country in DataForSEO format',rank:'Live Google search · first 100 results',crawl:'Set the maximum pages per domain. DataForSEO continues accepted crawls even if you pause retrieval.',audit:'Enter full page URLs',ai:'Up to 100 citation records per site. ChatGPT requires US English.',competitors:'Up to 100 competing sites per domain'})[m]
  $('title').textContent=m==='domain'?'Search visibility':modes[m]
 }
 $('mode').onchange=$('limit').onchange=config
@@ -94,18 +94,60 @@ async function guard(fn){
  active=true;$('run').disabled=true
  try{await fn()}catch(e){error(e)}finally{active=false;$('run').disabled=false}
 }
-async function quote(scheduled=false,resume=null){
+function chooseCompetition(scope){
+ const selectedCount=scope.selected?.length
+ const subtitle=scope.source?(selectedCount?(scope.term||selectedCount+' selected organic rows'):'All loaded organic rows across both sites if present. Filters do not apply.'):scope.query
+ show('<h2>Keyword competition</h2><p>'+esc(subtitle)+' · '+markets[scope.market]+'</p>'+
+ '<p>SDKD measures the current Google top 10, independently of your site. Standard KD stays unchanged.</p>'+
+ '<label class="tier"><input type="radio" name="tier" id="basicTier" checked> <b>Advanced</b> · $0.00436 per phrase<br>Live organic results, title and URL targeting, recent ranking stability and available historical link signals.</label>'+
+ '<label class="tier"><input type="radio" name="tier" id="deepTier"> <b>Deep</b> · $0.00586 per phrase<br>Also check up to ten competitor pages for H1, title, word count and on-page health.</label>'+
+ '<label class="tier"><input type="checkbox" id="extraLinks"> <b>Add backlink summaries</b> · up to $0.02436 extra per phrase<br>Requires Backlinks API access. Includes Deep page checks.</label>'+
+ '<p class="muted">Standard rate estimates. Review the total before approving. A missing signal reduces coverage. It is never counted as zero competition.</p>'+button('priceCompetition','Review total cost','blue'))
+ $('extraLinks').onchange=()=>{if($('extraLinks').checked)$('deepTier').checked=true}
+ $('basicTier').onchange=()=>{$('extraLinks').checked=false}
+ $('priceCompetition').onclick=()=>quote(false,null,{...scope,mode:'competition',level:$('deepTier').checked?'deep':'advanced',links:$('extraLinks').checked})
+}
+function compPrice(g){
+ const types={live:'Live Google top 10',history:'Recent SERP history',page:'Competitor page audits',links:'Bulk page backlinks'}
+ return '<p class="notice"><b>'+num(g.goal-g.loaded)+' unique keywords left · '+(g.level==='deep'?'Deep':'Advanced')+'</b><br>Up to 10 organic results per phrase.'+(g.skipped?' Skipped '+num(g.skipped)+' duplicates or unsupported terms.':'')+'</p>'+
+ Object.entries(g.breakdown).map(([k,x])=>'<div class="item row">'+types[k]+' × '+num(x.count)+'<b class="push">'+money(x.cost)+'</b></div>').join('')+
+ '<p>Includes all listed steps. Partial results may cost less. Matching prior reports can be reopened free. Overlapping batches can charge again.</p>'
+}
+function evidence(raw,obj){
+ const yn=v=>v==null?'—':v?'Yes':'No'
+ const score=obj.sdkd==null?'Insufficient data':num(obj.sdkd)+' / 100'
+ const check=(name,val)=>'<div><small>'+name+'</small><br><b>'+val+'</b></div>'
+ const page=p=>'<article class="rival"><b>'+num(p.position)+' · '+esc(p.domain)+'</b><p><a target="_blank" rel="noopener noreferrer" href="'+esc(p.url)+'">'+esc(p.pageTitle||p.title||p.url)+' ↗</a></p>'+
+ (p.audit?'<p>H1 · '+esc(p.h1||p.audit==='Unavailable'&&'Page unavailable'||'No heading found')+'</p>':'')+
+ '<div class="rivalGrid">'+check('Title match',yn(p.titleMatch))+check('URL match',yn(p.urlMatch))+check('H1 match',yn(p.h1Match))+
+ check('Domain rank',num(p.domainRank))+check('Page rank',num(p.pageRank))+check('Ref. domains',num(p.referringDomains))+
+ check('Backlinks',num(p.backlinks))+check('Words',num(p.words))+check('Page health',num(p.onPage))+'</div>'+
+ (p.signals?.length?'<p class="notice">'+esc(p.signals.join(' · '))+'</p>':'')+
+ '<p class="muted">'+(raw.snapshots?.length?'Seen in '+p.persistence+' of '+raw.snapshots.length+' snapshots. ':'')+esc(p.linkSource||'No link data')+'</p></article>'
+ show('<h2>'+esc(obj.keyword)+'</h2><p class="muted">'+esc(obj.method)+' · Google · '+markets[report.cfg.market]+' · '+esc(raw.checked)+'</p>'+
+ '<div class="notice"><b>SDKD · '+score+'</b><p>'+esc(obj.confidence)+' confidence · '+num(obj.coveragePct)+'% evidence coverage</p>'+esc(obj.actions)+'</div>'+
+ '<p>'+num(obj.results)+' ranked pages · '+num(obj.domains)+' unique hosts · '+num(obj.titleMatches)+' exact title matches</p>'+
+ '<p class="muted">Lower SDKD means weaker observed competition. Confidence reflects available evidence, not your chance of ranking. Domain and page ranks use a 0–1,000 scale.</p>'+
+ '<details><summary>How this score was calculated</summary>'+raw.factors.map(f=>'<div class="item">'+esc(f.name)+' · '+num(f.score)+' / 100<br><small>'+f.observed+' pages measured · '+num(f.used)+' of '+f.weight+' weight points used</small></div>').join('')+
+ '<p>Weighted average of measured signals. Missing observations reduce the weight. Word count is a rough depth signal. Exact matches may miss synonyms. Estimated Google result counts are excluded.</p></details>'+
+ '<h3>Ranking pages</h3>'+raw.pages.map(page).join('')+
+ '<details><summary>Search features and saved evidence</summary><pre>'+esc(JSON.stringify(raw,null,2))+'</pre></details>')
+ $('modal').scrollTop=0
+}
+
+async function quote(scheduled=false,resume=null,spec=null){
  return guard(async()=>{
  $('error').textContent=''
  const acct=await api('account');data.account=acct
- const z=resume?{...resume,total:resume.remaining}:await api('quote',input())
+ const z=resume?{...resume,total:resume.remaining}:await api('quote',spec||input())
  const count=!resume&&z.cfg.limit==='all'
  const payload={...z.cfg,key:z.key,approved:z.total,refresh:z.cached?.id}
  const lines=z.groups.filter(g=>!g.done).map(g=>{
+ if(g.kind==='competition')return compPrice(g)
  const n=g.goal-g.loaded
  return '<div class="item row"><b>'+(z.cfg.b?esc(g.side)+' · ':'')+esc(label[g.kind])+'</b><span>'+(g.total!=null?num(g.total)+' available · ':'')+num(n)+' '+(g.kind==='crawl'?'pages':'requested')+' · '+(g.kind==='crawl'?'asynchronous':Math.ceil(n/1000)+' call(s)')+'</span><span class=push>'+money(g.estimated??(z.total/z.groups.length))+'</span></div>'
  }).join('')
- const scoring=z.groups.some(g=>g.kind==='organic')?'<p class=notice>Personalized KD + Keyword Opportunity Score <b>· $0.00 extra</b><br>Calculated from the organic rows you load. No extra API calls.</p>':''
+ const scoring=z.groups.some(g=>g.kind==='organic')?'<p class=notice>Personalized KD + Keyword Opportunity Score <b>· $0.00 extra</b><br>Calculated from the organic rows you load. No extra API calls. SDKD is a separate optional analysis.</p>':''
  show('<h2>'+(scheduled?'Approve monitoring':count?'Check keyword counts':'Review cost')+'</h2><p>'+esc(title(z.cfg))+'</p>'+lines+scoring+'<p class=price>'+money(z.total)+' estimated '+(scheduled?'per run':'charge')+'</p><p>Balance '+money(acct.balance)+' → '+money(acct.balance-z.total)+'</p>'+(resume?'<p>Including earlier charges · '+money(z.total+resume.cost)+'</p>':'')+(count?'<p class=notice>One paid row per domain and channel. You will approve the remaining cost separately.</p>':'')+(scheduled?'<label>Frequency<select id=interval><option value=1>Daily</option><option value=7>Weekly</option><option value=30>Every 30 days</option></select></label><label>Total schedule budget, USD<input type=number id=budget min=.001 step=.001></label><p>First check runs after one interval. Stop future runs in API costs.</p>':'')+'<p class=muted>Standard rates. Actual charges may vary. No automatic retries.</p>'+(z.cached&&!scheduled?'<p>'+button('cached','Open prior report free')+' · '+date(z.cached.created)+'</p>':'')+button('approve',scheduled?'Authorize recurring charges':z.cached?'Approve paid refresh':'Approve & run','blue')+' '+button('cancel','Cancel'))
  $('cancel').onclick=close
  if($('cached'))$('cached').onclick=()=>openReport(z.cached.id)
@@ -120,11 +162,11 @@ async function quote(scheduled=false,resume=null){
  })
  })
 }
-$('search').onsubmit=e=>{e.preventDefault();quote()}
+$('search').onsubmit=e=>{e.preventDefault();if(v('mode')==='competition')return chooseCompetition({query:v('query'),market:+v('market')});quote()}
 $('schedule').onclick=()=>quote(true)
 async function openReport(id){
  close();clearTimeout(timer);$('error').textContent=''
- report=await api('report',{id});fill(report.cfg)
+ report=await api('report',{id});fill(report.cfg.mode==='competition'&&report.cfg.source?{...report.cfg,query:''}:report.cfg)
  channel=report.groups[0].kind;view='';reset();if(channel==='history')$('side').value='A'
  await render()
 }
@@ -148,6 +190,7 @@ async function render(){
  }
  $('error').textContent=r.error||''
  const groups=r.groups.map(g=>(c.b?g.side+' · ':'')+label[g.kind]+' '+g.loaded+' / '+(g.total??g.goal)+(g.progress?' · '+g.progress.pages_crawled+' crawled':''))
+ if(c.mode==='competition')groups[0]+=' · '+(c.level==='deep'?(c.links?'Deep + links':'Deep'):'Advanced')+(live?' · '+({live:'Google results',history:'Ranking history',page:'Page checks',links:'Backlinks'})[r.groups[0].stage]:'')
  const partial=r.groups.some(g=>!g.done||g.total==null||g.total>g.loaded||g.loaded===0)
  $('coverage').textContent=groups.join(' | ')+(partial?(c.b?' · Limited coverage. Gaps are provisional.':' · Limited coverage.'):'')
  $('cards').innerHTML=(c.mode==='domain'?[c.a,c.b].filter(Boolean).map((site,i)=>{
@@ -163,7 +206,13 @@ async function render(){
  if(!confirm(action==='remove'?'Delete report data? Usage records remain.':'Stop after any submitted request? Provider crawls already accepted may continue.'))return
  await api('control',{id:r.id,action});if(action==='remove'){report=null;await dashboard()}else await openReport(r.id)
  }
- if(!live)$('refresh').onclick=()=>{fill(c);quote()}
+ if(c.mode==='competition'&&!live){
+  $('cards').innerHTML='<article><b>SDKD · Lower suggests weaker competition</b><p>Tap a row for ranking pages, gaps and scoring evidence. Compare results from the same analysis level. Low coverage can make scores misleading.</p></article>'
+ }
+ if(!live)$('refresh').onclick=()=>{if(c.mode==='competition')return quote(false,null,c);fill(c);quote()}
+ if(c.mode==='competition'&&c.source){
+  $('info').insertAdjacentHTML('beforeend','<button data-open="'+esc(c.source)+'">Back to keywords</button>')
+ }
  if(can)$('resume').onclick=()=>quote(false,r)
  if(live)return
  await dashboard()
@@ -195,6 +244,14 @@ function tabs(){
   $('search').scrollIntoView({block:'center'})
   $('run').focus()
  }
+ if(channel==='organic'&&view!=='pages'){
+  $('tabs').insertAdjacentHTML?.('beforeend',button('inspectTerms','Analyze competition','inspect'))
+  if($('inspectTerms'))$('inspectTerms').onclick=()=>{
+   const scope={source:report.id,market:report.cfg.market}
+   if(selected.size)scope.selected=[...selected]
+   chooseCompetition(scope)
+  }
+ }
  hidden('scoreGuide',channel!=='organic'||view==='pages')
  $('all').onclick=()=>api('csv',{id:report.id,all:true},true)
  hidden('side',!report.cfg.b||['comparison','gaps','overlap','opportunities','prospects'].includes(view))
@@ -218,10 +275,14 @@ function scoreName(k){
  if(!key||channel!=='organic')return names[k]
  return key+(paired&&!k.endsWith('B')?' A':'')
 }
-const names={rankA:'Rank A',rankB:'Rank B',cpc:'CPC',kd:'KD',clicks:'Est. clicks',url:'Landing page',value:'Traffic value',opportunity:'Score',previousAbsolute:'Prior abs.',change:'Δ abs.',h1:'H1',urlA:'URL A',urlB:'URL B'}
+const names={sdkd:'SDKD',coveragePct:'Evidence %',titleMatches:'Title matches',h1Matches:'H1 matches',urlMatches:'URL matches',rankA:'Rank A',rankB:'Rank B',cpc:'CPC',kd:'KD',clicks:'Est. clicks',url:'Landing page',value:'Traffic value',opportunity:'Score',previousAbsolute:'Prior abs.',change:'Δ abs.',h1:'H1',urlA:'URL A',urlB:'URL B'}
 const prefKey=()=>channel+'-'+view
 function cell(k,row){
  const x=row[k]
+ if(k==='sdkd'){
+  const value=x==null?(row.analysisRef||channel==='competition'?'N/A':'Analyze'):num(x)
+  return '<button class="inspect" data-evidence="1">'+value+'</button>'
+ }
  if(x==null)return '—'
  if(['url','urlA','urlB','destination','page'].includes(k)&&/^https?:\/\//i.test(x))return '<a class=url target=_blank rel="noopener noreferrer" href="'+esc(x)+'">'+esc(String(x).replace(/^https?:\/\//,''))+' ↗</a>'
  if(k==='intent')return '<span class="pill '+esc(x[0]?.toUpperCase())+'">'+esc(x)+'</span>'
@@ -238,6 +299,8 @@ function cell(k,row){
 }
 function columnName(k){return esc(view==='overlap'&&k.endsWith('B')?k.slice(0,-1)+' paid':view==='overlap'&&k.endsWith('A')?k.slice(0,-1)+' organic':scoreName(k)||k.replace(/([A-Z])/g,' $1').replace(/^./,s=>s.toUpperCase()))}
 const glossary={
+ confidence:['Evidence confidence','High ≥ 80% · Medium ≥ 55% · Low below 55%','The share of weighted competitor signals actually observed. With fewer than five organic pages or less than 15% coverage, no SDKD is shown. Confidence is not a ranking probability.'],
+ sdkd:['SEODaddy keyword difficulty','Lower means weaker observed competition · 0–100','A site-independent estimate based on the top organic results, targeting, link strength and stability. Deep adds page signals. Missing data reduces confidence. Tap the score for evidence or Analyze to review the cost. This does not change KD, PKD or Opportunity.'],
  kd:['Keyword difficulty','Lower means easier · 0–100','DataForSEO estimates how difficult it is to reach Google’s top 10 organic results in this market, largely from backlinks to the pages and domains already ranking. A zero is a real score. Brand preference and search intent can still make a term difficult.'],
  pkd:['Personalized keyword difficulty','Lower means easier · 0–100','SEODaddy combines KD (up to 40 points), distance below the top 10 (up to 45) and navigational intent outside the top 10 (15). This estimate uses the site’s recorded rank. It does not audit the site or predict a probability.'],
  opportunity:['Keyword opportunity score','Higher means more promising · 0–100','SEODaddy prioritizes keywords by monthly demand (35 points), ease based on PKD (30), intent (20) and ranking potential (15). Positions 11–20 get the largest boost. Top 10 terms get a discount because they already rank well. This is a priority score, not a traffic forecast.'],
@@ -265,9 +328,9 @@ function metricLabel(k,header=false){
 function explainMetric(k,row){
  const key=helpKey(k)
  const [name,direction,description]=glossary[key]
- const scored=['pkd','opportunity','kd','generic'].includes(key)
+ const scored=['pkd','opportunity','kd','generic','sdkd'].includes(key)
  const site=k.endsWith('B')?report.cfg.b:row?.side==='B'?report.cfg.b:report.cfg.a
- const detail=row?'<p class="muted">'+esc(row.keyword||'')+(site&&['pkd','opportunity','rank','clicks'].includes(key)?' · '+esc(site):'')+'</p><p class="metricValue">'+(row[k]==null?'Unavailable':cell(k,row)+(scored?' / 100':''))+'</p>':''
+ const detail=row?'<p class="muted">'+esc(row.keyword||'')+(site&&['pkd','opportunity','rank','clicks'].includes(key)?' · '+esc(site):'')+'</p><p class="metricValue">'+(row[k]==null?'Unavailable':(k==='sdkd'?num(row[k]):cell(k,row))+(scored?' / 100':''))+'</p>':''
  show('<h2>'+name+'</h2>'+detail+'<p class="notice"><strong>'+direction+'</strong></p><p>'+description+'</p>'+(scored?'<p class="muted">A dash means there is not enough data to show a score.</p>':''))
  $('modal').scrollTop=0
 }
@@ -281,7 +344,7 @@ $('switchView').onclick=()=>{
  $('switchView').textContent=table?'Cards':'Table'
 }
 $('sortField').onchange=()=>{
- sort=v('sortField');asc=sort.startsWith('rank')||sort.startsWith('pkd')||sort==='kd'||['label','seq','best'].includes(sort)
+ sort=v('sortField');asc=sort.startsWith('rank')||sort.startsWith('pkd')||sort==='kd'||sort==='sdkd'||['label','seq','best'].includes(sort)
  offset=0;draw()
 }
 $('direction').onclick=()=>{asc=!asc;offset=0;draw()}
@@ -291,8 +354,8 @@ async function draw(){
  found=result.rows;total=result.count
  const set=new Set(found.flatMap(Object.keys))
  const pref=data.library.prefs[prefKey()]||{}
- const order=['keyword','business','question','site','side','intent','rankA','rankB','rank','change','volume','kd','pkd','pkdB','opportunity','opportunityB','cpc','clicks','url','movement']
- cols=[...new Set([...order.filter(k=>set.has(k)),...set])].filter(k=>!['key','months','providerItem'].includes(k))
+ const order=['keyword','business','question','site','side','intent','rankA','rankB','rank','change','volume','kd','sdkd','confidence','pkd','pkdB','opportunity','opportunityB','cpc','clicks','url','movement']
+ cols=[...new Set([...order.filter(k=>set.has(k)),...set])].filter(k=>!['key','months','providerItem','analysisRef'].includes(k))
  if(!report.cfg.b)cols=cols.filter(k=>k!=='side')
  const keys=cols.filter(k=>!(pref.hide||['answer','copy','description','features','longTail','title','absolute','previousAbsolute','competition','featured']).includes(k))
  const agg=view==='pages'
@@ -300,7 +363,7 @@ async function draw(){
  $('sortField').innerHTML='<option value="seq">Default order</option>'+keys.map(k=>'<option value="'+esc(sortKey(k))+'">Sort by '+columnName(k)+'</option>').join('')
  $('sortField').value=sort
  $('direction').textContent=asc?'↑':'↓'
- const highlights=['keyword','rank','rankA','rankB','volume','clicks','kd','pkd','pkdB','opportunityB','cpc','intent','side','url','opportunity']
+ const highlights=['keyword','rank','rankA','rankB','volume','clicks','kd','sdkd','confidence','coveragePct','titleMatches','domains','pkd','pkdB','opportunityB','cpc','intent','side','url','opportunity']
  const compact=keys.includes('keyword')
  const labels=keys.map(k=>metricLabel(k))
  const attrs=keys.map((k,i)=>' data-label="'+columnName(k)+'" class="'+(i===0||k==='keyword'?'lead ': '')+(compact&&!highlights.includes(k)&&i>0?'secondary ':'')+(k.startsWith('url')?'linkCell':'')+'"')
@@ -312,7 +375,9 @@ async function draw(){
  updateSelected()
  if($('pick'))$('pick').onchange=()=>{for(const row of found)$('pick').checked?selected.add(row.key):selected.delete(row.key);draw()}
 }
-const updateSelected=()=>{$('chosen').disabled=!selected.size;$('chosen').textContent='Selected CSV ('+selected.size+')'}
+const updateSelected=()=>{
+ if($('inspectTerms'))$('inspectTerms').textContent=selected.size?'Analyze selected ('+selected.size+')':'Analyze competition'
+ $('chosen').disabled=!selected.size;$('chosen').textContent='Selected CSV ('+selected.size+')'}
 $('rows').onclick=async e=>{
  const tr=e.target.closest('tr'),row=found[tr?.dataset.row]
  if(!row||e.target.closest('a'))return
@@ -320,6 +385,12 @@ $('rows').onclick=async e=>{
  if(info)return explainMetric(info.dataset.metric,row)
  if(e.target.closest('.rowPick')&&e.target.type!=='checkbox')return
  if(e.target.type==='checkbox'){e.target.checked?selected.add(row.key):selected.delete(row.key);return updateSelected()}
+ if(e.target.dataset.evidence&&channel==='organic'){
+  if(!row.analysisRef)return chooseCompetition({source:report.id,market:report.cfg.market,term:row.keyword,selected:[row.key]})
+  const d=await api('detail',{id:row.analysisRef.id,seq:row.analysisRef.seq,channel:'competition',side:'A'})
+  if(!d.raw)throw Error('Analysis unavailable. Reopen this report.')
+  return evidence(d.raw,d.obj)
+ }
  if(e.target.dataset.star){
  const existing=data.library.stars.find(s=>s.term===row.keyword&&s.market===report.cfg.market)
  const folder=prompt('Folder name. Leave blank to remove.',existing?.folder||'Watchlist')
@@ -330,11 +401,12 @@ $('rows').onclick=async e=>{
  if(view==='pages'){view='';reset();$('q').value=row.url||'';$('side').value=row.side;return draw()}
  const [side,seq]=row.key.split(':')
  const detail=await api('detail',{id:report.id,side,seq,channel})
+ if(channel==='competition')return evidence(detail.raw,detail.obj)
  const term=row.keyword||row.business||row.query
  let trend=[]
  if(term)trend=await api('trend',{term,channel,market:report.cfg.market,city:report.cfg.city,query:report.cfg.query})
  const explanation=channel==='organic'?'<p class=notice>PKD estimates top-10 difficulty for each site. Lower is easier. Opportunity favors high-demand terms just outside the top 10. Higher is better. Both use the saved snapshot.</p>':''
- show('<h2>'+esc(term||'Result details')+'</h2>'+explanation+Object.entries(row).filter(([k,x])=>x!=null&&!['months','key','keyword'].includes(k)).map(([k,x])=>'<div class=item><b>'+esc(scoreName(k)||k)+'</b> · '+cell(k,row)+'</div>').join('')+
+ show('<h2>'+esc(term||'Result details')+'</h2>'+explanation+Object.entries(row).filter(([k,x])=>x!=null&&!['months','key','keyword','analysisRef','sdkd'].includes(k)).map(([k,x])=>'<div class=item><b>'+esc(scoreName(k)||k)+'</b> · '+cell(k,row)+'</div>').join('')+
  (row.months?.length?graph(row.months.map(([month,volume])=>({month,volume})),['volume']):'')+
  (trend.length?'<h3>Previous observations</h3>'+trend.map(t=>'<p>'+esc(t.date)+' · '+esc(t.site||report.cfg.city)+' · Rank '+num(t.rank)+'</p>').join(''):'')+
  '<details><summary>Provider fields</summary><pre>'+esc(JSON.stringify(detail.raw,null,2))+'</pre></details>')

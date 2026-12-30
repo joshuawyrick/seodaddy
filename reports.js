@@ -1,7 +1,7 @@
 import {cell,score} from './public/engine.js'
 import {once} from 'node:events'
-const extraNumbers=new Set('score change absolute previousAbsolute value competition organic paid keywords paidTerms top3 shared average backlinks referringDomains domainRank broken nofollow newLinks lostLinks rating reviews citations status images loadMs'.split(' '))
-const extraText=new Set('website site keyword question business page referrer query month anchor follow firstSeen destination category address phone title description h1 canonical priority actions redirect competitor model copy features featured longTail markup indexable answer'.split(' '))
+const extraNumbers=new Set('coveragePct results domains titleMatches urlMatches h1Matches snapshots score change absolute previousAbsolute value competition organic paid keywords paidTerms top3 shared average backlinks referringDomains domainRank broken nofollow newLinks lostLinks rating reviews citations status images loadMs'.split(' '))
+const extraText=new Set('method confidence checked website site keyword question business page referrer query month anchor follow firstSeen destination category address phone title description h1 canonical priority actions redirect competitor model copy features featured longTail markup indexable answer'.split(' '))
 function fieldSort(engine,key){
  if(!extraText.has(key)&&!extraNumbers.has(key))return 'e.seq'
  const field=engine==='postgres'?"(e.data::jsonb->'obj'->>'"+key+"')":"json_extract(e.data,'$.obj."+key+"')"
@@ -72,7 +72,18 @@ export function viewSQL(r,f={},engine){
   if(!ids.length||ids.length>1000)throw Error('Select up to 1,000 rows or export the filtered view.')
   where.push("(e.side || ':' || CAST(e.seq AS TEXT)) IN ("+ids.map(()=>'?').join(',')+')');args.push(...ids)
  }
+ if(channel==='competition')sorts.sdkd='e.points'
  if(channel==='organic'){
+  // Match by market and keyword across saved analyses, never by the user's site.
+  const market=Number(r.cfg.market)
+  if(Number.isSafeInteger(market)){
+   from+=" LEFT JOIN entries insight ON insight.channel='competition' AND insight.side='A' AND insight.term=e.term AND insight.rid=(SELECT s.rid FROM entries s JOIN reports z ON z.id=s.rid WHERE s.term=e.term AND s.channel='competition' AND s.source='sdkd:"+market+"' ORDER BY z.created DESC LIMIT 1)"
+   fields+=', insight.points AS sd_score, insight.rid AS sd_report, insight.seq AS sd_seq'
+   const conf=engine==='postgres'?"(insight.data::jsonb->'obj'->>'confidence')":"json_extract(insight.data,'$.obj.confidence')"
+   fields+=', '+conf+' AS sd_confidence'
+   sorts.confidence='sd_confidence'
+   sorts.sdkd='insight.points'
+  }
   if(!merge)fields+=organicScores('e')
   sorts.pkd='sd_pkd';sorts.opportunity='sd_kos'
   if(merge&&f.view!=='overlap'){sorts.pkdB='sd_pkd_b';sorts.opportunityB='sd_kos_b'}
@@ -89,6 +100,11 @@ export function unpack(row,aggregate=false,raw=false){
   out={keyword:obj.keyword,rankA:row.ra,rankB:row.rb,clicksA:a?.clicks,clicksB:b?.clicks,urlA:a?.url,urlB:b?.url,...obj}
   delete out.rank
   out.opportunity=score(obj.volume,obj.kd,row.ra,obj.intent)
+ }
+ if(row.sd_report!==undefined){
+  out.sdkd=row.sd_score
+  out.confidence=row.sd_confidence
+  if(!raw&&row.sd_report)out.analysisRef={id:row.sd_report,seq:row.sd_seq}
  }
  if(row.sd_pkd!==undefined){
   out.pkd=row.sd_pkd
@@ -132,7 +148,7 @@ export async function* exportReport(q,r,f){
      const result=unpack(row,aggregate,all&&!scan)
      const out={...base,record:'item',domain:row.side==='B'?r.cfg.b:r.cfg.a,...result}
      for(const [month,n] of result.months||[])months.add(month),out[month]=n
-     delete out.months
+     delete out.analysisRef;delete out.months
      yield out
     }
     if(rows.length<500)break

@@ -151,3 +151,16 @@ h1{margin:0;font-size:29px}#hero select{color:#14243a}#hero #mode,.low select{co
 @media(max-width:369px){
  #results:not(.wide) #rows td[data-label="Intent"]{grid-column:span 1}
 }
+#tabs .inspect,.inspect{color:#1549bf;background:#edf3ff;border:1px solid #cfddfa;border-radius:8px;padding:7px 10px;font-size:13px}
+#body .tier{padding:12px;line-height:1.6;border:1px solid #d5dfed;border-radius:10px;cursor:pointer}
+#body .tier:has(input:checked){background:#f0f5ff;border-color:#4b74d9}
+#body .tier input{width:18px;height:18px;vertical-align:middle;margin:0 5px 0 0}
+.rival{margin:12px 0;padding:15px;overflow-wrap:anywhere}
+.rivalGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.rivalGrid b{line-height:1.8}
+@media(max-width:760px){
+ #results:not(.wide) #rows td[data-label="SDKD"]{order:2}
+ #results:not(.wide) .inspect{padding:4px;min-height:34px;min-width:48px;max-width:100%;margin-top:1px}
+ #body .rival{padding:11px}
+ .rivalGrid{gap:8px}
+}

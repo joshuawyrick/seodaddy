@@ -11,6 +11,8 @@ test('Dashboard, approved quote, page retrieval and result rendering',async t=>{
  const jobsApi=jobs(db,async(path,x)=>{
   if(!x)return {result:{money:{balance:100}}}
   charges++
+  if(path.startsWith('serp/'))return {cost:4000,result:{items:Array.from({length:10},(_,i)=>({rank_group:i+1,type:'organic',title:'Boots 0',url:'https://store'+i+'.test/boots-0'}))}}
+  if(path.includes('historical_serps'))return {cost:0,result:{items:[]}}
   return {cost:12120,result:{total_count:2,metrics:{organic:{count:2,etv:38}},items:[{keyword_data:{keyword:'boots '+x.offset,keyword_properties:{keyword_difficulty:0},keyword_info:{search_volume:250}},ranked_serp_element:{serp_item:{rank_group:1}}}]}}
  })
  const s=createServer(db,jobsApi,{ready:true,owner:async()=>true})
@@ -22,7 +24,7 @@ test('Dashboard, approved quote, page retrieval and result rendering',async t=>{
  const nodes={}
  function make(id){
  const classes=new Set()
- const node={id,classList:{toggle(k){if(classes.delete(k))return false;classes.add(k);return true}},setAttribute(k,v){this[k]=v},focus(){},hidden:false,value:'',style:{},dataset:{},showModal(){this.open=true},close(){this.open=false},
+ const node={id,insertAdjacentHTML(position,s){this.html=(this.html||'')+s},classList:{toggle(k){if(classes.delete(k))return false;classes.add(k);return true}},setAttribute(k,v){this[k]=v},focus(){},hidden:false,value:'',style:{},dataset:{},showModal(){this.open=true},close(){this.open=false},
  set innerHTML(s){this.html=s;for(const m of s.matchAll(/\sid=["']?([a-zA-Z0-9_-]+)/g))make(m[1])},get innerHTML(){return this.html||''}}
  nodes[id]=node;return node
  }
@@ -55,6 +57,7 @@ test('Dashboard, approved quote, page retrieval and result rendering',async t=>{
  assert.match(nodes.resume.textContent,/1 more/)
  await nodes.resume.onclick()
  assert.match(nodes.body.innerHTML,/2 available/)
+ assert.ok(nodes.body.innerHTML.includes('$0.00 extra'))
  await nodes.approve.onclick()
  await jobsApi.tick()
  await wait(()=>nodes.rows.innerHTML.includes('boots 1'))
@@ -89,4 +92,18 @@ test('Dashboard, approved quote, page retrieval and result rendering',async t=>{
  assert.equal(nodes.switchView.textContent,"Table")
  nodes.tools.onclick()
  assert.equal(nodes.tools["aria-expanded"],"true")
+ assert.match(nodes.rows.innerHTML,/data-label="SDKD"/)
+ const tap={target:{dataset:{evidence:1},closest:s=>s==='tr'?{dataset:{row:0}}:null}}
+ await nodes.rows.onclick(tap)
+ assert.match(nodes.body.innerHTML,/Keyword competition/)
+ await nodes.priceCompetition.onclick()
+ assert.match(nodes.body.innerHTML,/0.00436/)
+ assert.equal(charges,2)
+ await nodes.approve.onclick()
+ await jobsApi.tick();await jobsApi.tick()
+ await wait(()=>nodes.tabs.innerHTML.includes('Keyword competition')&&nodes.rows.innerHTML.includes('Low'))
+ await nodes.rows.onclick(tap)
+ assert.match(nodes.body.innerHTML,/Ranking pages/)
+ assert.match(nodes.body.innerHTML,/store0.test/)
+ assert.equal(charges,4)
 })

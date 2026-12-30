@@ -1,9 +1,15 @@
+import {competitionPlan,competitionRequest,remainingCompetition,nextPrice,advance,breakdown} from './competition.js'
 import {randomUUID,createHash} from 'node:crypto'
 import {get,put,read,write} from './database.js'
 import {day,prepare,payload,estimate,call,insert,usd} from './provider.js'
 export const defaults={single:5000000,daily:10000000}
 const fingerprint=cfg=>createHash('sha256').update(JSON.stringify(cfg)).digest('hex')
-const amount=groups=>groups.reduce((a,g)=>a+estimate(g),0)
+const groupCost=g=>g.kind==='competition'?remainingCompetition(g):estimate(g)
+const amount=groups=>groups.reduce((a,g)=>a+groupCost(g),0)
+function describe(group){
+ const {meta,work,...g}=group
+ return {...g,metrics:meta?.metrics?.[g.kind],estimated:groupCost(group),breakdown:g.kind==='competition'?breakdown(group):undefined}
+}
 const editable=['review','paused','failed','blocked']
 export async function usage(q){
  const since=Date.parse(day(Date.now()))
@@ -26,16 +32,18 @@ export function jobs(db,api=call){
   const a={balance:usd(t.result.money.balance),checked:Date.now()}
   await tx(sql=>put(sql,'account',a));return a
  }
- async function quote(input){
-  const {cfg,groups}=prepare(input),key=fingerprint(cfg)
+ async function quote(input,internal=false){
+  const comp=input.mode==='competition'
+  const {cfg,groups}=comp?await competitionPlan(q,input):prepare(input)
+  const key=fingerprint(comp?[cfg.market,cfg.level,cfg.links,groups[0].meta.terms.map(t=>t.term)]:cfg)
   const [cached]=await q("SELECT id,created,status FROM reports WHERE fingerprint=? ORDER BY created DESC LIMIT 1",[key])
-  return {cfg,key,groups:groups.map(g=>({...g,estimated:estimate(g)})),total:amount(groups),cached}
+  return {cfg,key,groups:internal?groups:groups.map(describe),total:amount(groups),cached}
  }
  function fresh(plan){
   return {id:randomUUID(),key:plan.key,created:Date.now(),cfg:plan.cfg,groups:plan.groups,status:'queued',cost:0,reported:0,approved:plan.total}
  }
  async function start(input){
-  const plan=await quote(input)
+  const plan=await quote(input,true)
   return tx(async sql=>{
    if(input.approved!==plan.total||input.key!==plan.key)throw Error('Review the current quote.')
    const [prior]=await sql('SELECT id,status FROM reports WHERE fingerprint=? ORDER BY created DESC LIMIT 1',[plan.key])
@@ -99,15 +107,15 @@ export function jobs(db,api=call){
   if(!r)return
   const ix=r.groups.findIndex(g=>!g.done),g=r.groups[ix]
   if(!g){r.status='done';await write(sql,r);return}
-  const cost=estimate(g,Math.min(g.kind==='crawl'?g.goal:1000,g.goal-g.loaded))
+  const cost=g.kind==='competition'?nextPrice(g):estimate(g,Math.min(g.kind==='crawl'?g.goal:1000,g.goal-g.loaded))
   const limits=await get(sql,'limits',defaults),acct=await get(sql,'account')
   const [spent]=await sql('SELECT SUM(COALESCE(actual,estimate)) AS n FROM ledger WHERE created>=?',[Date.parse(day(now))])
   if(cost>0&&(r.cost+cost>Math.min(r.approved,limits.single)||Number(spent.n||0)+cost>limits.daily||acct?.balance<cost)){
    r.status='blocked';r.error='Spending cap or balance reached.';await write(sql,r);return
   }
   r.status='running';r.started=now;r.ticket=randomUUID()
-  const params=payload(r.cfg,g)
-  await sql('INSERT INTO ledger VALUES (?,?,?,?,?,?,?,?)',[r.ticket,r.id,now,g.kind,cost,null,'Pending',null])
+  const params=g.kind==='competition'?competitionRequest(r.cfg,g):payload(r.cfg,g)
+  await sql('INSERT INTO ledger VALUES (?,?,?,?,?,?,?,?)',[r.ticket,r.id,now,g.kind==='competition'?'competition/'+g.stage:g.kind,cost,null,'Pending',null])
   await write(sql,r)
   return {id:r.id,ix,params,cost,ticket:r.ticket}
  }
@@ -120,7 +128,9 @@ export function jobs(db,api=call){
   await tx(async sql=>{
    const r=await read(sql,job.id),g=r.groups[job.ix]
    if(r.ticket!==job.ticket||r.status!=='running')return
-   const {id,cost=0,error,unknown,result={}}=response
+   const {id,cost=0,unknown,result={}}=response
+   const empty=g.kind==='competition'&&[40102,40106].includes(response.status)&&!unknown
+   const error=empty?null:response.error
    const crawl=g.kind==='crawl',submitted=crawl&&!g.task&&!error
    const held=unknown||submitted&&cost===0
    await sql('UPDATE ledger SET actual=?,outcome=?,provider=? WHERE id=?',[held?null:cost,unknown?'Unconfirmed':error?'Failed':held?'Crawl reserved':'Reported',id||null,job.ticket])
@@ -129,6 +139,15 @@ export function jobs(db,api=call){
    if(acct){acct.balance-=held?job.cost:cost;await put(sql,'account',acct)}
    r.next=0;r.status='queued'
    if(error){r.error=error;r.status='failed';r.unknown=!!unknown}
+   else if(g.kind==='competition'){
+    const item=advance(g,result)
+    if(item){
+     const {obj,raw}=item
+     await sql('INSERT INTO entries VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[r.id,g.kind,'A',g.loaded,obj.keyword,obj.keyword,null,null,raw.volume,raw.kd,null,null,null,obj.sdkd,null,'sdkd:'+r.cfg.market,JSON.stringify({obj:{...obj,kd:raw.kd,volume:raw.volume},raw})])
+     g.loaded++
+     if(g.loaded===g.goal){g.done=true;r.status='done'}
+    }
+   }
    else if(submitted){
     g.task=id;g.crawlTicket=job.ticket;r.status='waiting';r.next=Date.now()+12000
     if(!id){r.status='failed';r.unknown=true;r.error='No crawl ID. Verify provider status.'}
@@ -164,6 +183,6 @@ export function jobs(db,api=call){
  return {account,quote,start,control,schedule,tick}
 }
 export function summary(r){
- const groups=r.groups.map(({meta,...g})=>({...g,metrics:meta?.metrics?.[g.kind],estimated:estimate(g)}))
+ const groups=r.groups.map(describe)
  return {...r,groups,remaining:amount(r.groups)}
 }
