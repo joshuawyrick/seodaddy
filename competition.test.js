@@ -4,7 +4,7 @@ import {database,read,write,put} from './database.js'
 import {jobs,summary,usage} from './jobs.js'
 import {insert} from './provider.js'
 import {list,exportReport} from './reports.js'
-import {advance} from './competition.js'
+import {advance,competitionRequest} from './competition.js'
 const input={mode:'competition',level:'advanced',market:2840,query:'Snake skin boots'}
 const pages=Array.from({length:10},(_,i)=>({type:'organic',domain:'shop'+i+'.test',rank_group:i+1,url:'https://shop'+i+'.test/snake-skin-boots',title:i<6?'Snake Skin Boots for Sale':'Exotic boots'}))
 function fixture(calls){
@@ -115,4 +115,37 @@ test('Competition worker handles missing history and stops after unconfirmed API
  await assert.rejects(j.control({action:'resume',id:r.id,approved:state.remaining}))
  await j.tick()
  assert.equal(n,3)
+})
+test('History dates cover three calendar months including January and leap day, with provider-defined end',()=>{
+ const g={stage:'history',loaded:0,meta:{terms:[{term:'alligator boots'}]}}
+ for(const [day,start] of [['2026-12-30','2026-10-01'],['2027-01-01','2026-11-01'],['2028-02-29','2027-12-01']]){
+  const [path,body]=competitionRequest(input,g,new Date(day))
+  assert.equal(path,'dataforseo_labs/google/historical_serps/live')
+  assert.deepEqual(body,{keyword:'alligator boots',location_code:2840,language_code:'en',date_from:start})
+ }
+})
+test('Resume a legacy 40501 report across restart without a second live search or new approval for completed work',async t=>{
+ const {db,calls}=await setup(t)
+ const api=fixture(calls)
+ const initial=jobs(db,async(path,x)=>path.includes('historical')?{status:40501,cost:0,error:"DataForSEO 40501 · Invalid Field: 'date_to'."}:api(path,x))
+ const z=await initial.quote({...input,level:'deep',query:'alligator boots'})
+ const start=await initial.start({...z.cfg,key:z.key,approved:z.total})
+ await initial.tick();await initial.tick()
+ const prior=summary(await read(db.query,start.id))
+ assert.equal(prior.status,'failed')
+ assert.equal(prior.reported,4000)
+ assert.equal(prior.groups[0].stage,'history')
+ assert.equal(prior.remaining,1860)
+ assert.equal(prior.groups[0].breakdown.live,undefined)
+ const retry=jobs(db,api)
+ assert.equal(await retry.tick(),false)
+ await assert.rejects(retry.control({action:'resume',id:start.id,approved:5860}))
+ await retry.control({action:'resume',id:start.id,approved:1860})
+ for(let i=0;i<11;i++)await retry.tick()
+ const done=await read(db.query,start.id)
+ assert.equal(done.status,'done')
+ assert.equal(done.reported,5620)
+ assert.equal(calls.filter(p=>p.startsWith('serp/')).length,1)
+ assert.equal(calls.filter(p=>p.includes('instant_pages')).length,10)
+ assert.equal((await list(db.query,done,{})).rows[0].keyword,'alligator boots')
 })

@@ -49,13 +49,14 @@ export function breakdown(g){
 }
 export const remainingCompetition=g=>Object.values(breakdown(g)).reduce((a,v)=>a+v.cost,0)
 export const nextPrice=g=>g.stage==='links'?24000+36*g.work.pages.length:rate[g.stage]
-export function competitionRequest(c,g){
+export function competitionRequest(c,g,now=new Date()){
  const keyword=g.meta.terms[g.loaded].term.replaceAll('+','%2B')
  const base={keyword,location_code:c.market,language_code:'en'}
  if(g.stage==='live')return ['serp/google/organic/live/advanced',{...base,depth:10,device:'desktop',resolve_poisoned_results:true}]
  if(g.stage==='history'){
-  const now=new Date(),month=n=>new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+n,1)).toISOString().slice(0,10)
-  return ['dataforseo_labs/google/historical_serps/live',{...base,date_from:month(-2),date_to:now.toISOString().slice(0,10)}]
+  // Let the provider choose its own current end date. Explicit same-day date_to can fail with 40501.
+  const start=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-2,1)).toISOString().slice(0,10)
+  return ['dataforseo_labs/google/historical_serps/live',{...base,date_from:start}]
  }
  if(g.stage==='links')return ['backlinks/bulk_pages_summary/live',{targets:g.work.pages.map(p=>p.url),rank_scale:'one_thousand'}]
  return ['on_page/instant_pages',{url:g.work.pages[g.index].url,enable_javascript:false,load_resources:false}]

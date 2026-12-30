@@ -109,7 +109,7 @@ function chooseCompetition(scope){
 }
 function compPrice(g){
  const types={live:'Live Google top 10',history:'Recent SERP history',page:'Competitor page audits',links:'Bulk page backlinks'}
- return '<p class="notice"><b>'+num(g.goal-g.loaded)+' unique keywords left · '+(g.level==='deep'?'Deep':'Advanced')+'</b><br>Up to 10 organic results per phrase.'+(g.skipped?' Skipped '+num(g.skipped)+' duplicates or unsupported terms.':'')+'</p>'+
+ return (g.stage==='history'?'<p class="notice">Resuming from saved live results. The completed Google lookup will not be repeated.</p>':'')+'<p class="notice"><b>'+num(g.goal-g.loaded)+' unique keywords left · '+(g.level==='deep'?'Deep':'Advanced')+'</b><br>Up to 10 organic results per phrase.'+(g.skipped?' Skipped '+num(g.skipped)+' duplicates or unsupported terms.':'')+'</p>'+
  Object.entries(g.breakdown).map(([k,x])=>'<div class="item row">'+types[k]+' × '+num(x.count)+'<b class="push">'+money(x.cost)+'</b></div>').join('')+
  '<p>Includes all listed steps. Partial results may cost less. Matching prior reports can be reopened free. Overlapping batches can charge again.</p>'
 }
@@ -189,6 +189,10 @@ async function render(){
   $('info').insertAdjacentHTML?.('beforeend','<strong class="preview">'+num(loaded)+' of '+num(available)+' keyword rows loaded. Approve the remaining cost to load the rest.</strong>')
  }
  $('error').textContent=r.error||''
+ if(can&&c.mode==='competition'&&r.groups[0].stage==='history'&&r.error?.includes('40501')&&r.error.includes('date_to')){
+  $('error').textContent='The history request was rejected (40501). Your live results are saved. Choose Review remaining to resume at history without repeating the completed lookup.'
+  $('refresh').hidden=true
+ }
  const groups=r.groups.map(g=>(c.b?g.side+' · ':'')+label[g.kind]+' '+g.loaded+' / '+(g.total??g.goal)+(g.progress?' · '+g.progress.pages_crawled+' crawled':''))
  if(c.mode==='competition')groups[0]+=' · '+(c.level==='deep'?(c.links?'Deep + links':'Deep'):'Advanced')+(live?' · '+({live:'Google results',history:'Ranking history',page:'Page checks',links:'Backlinks'})[r.groups[0].stage]:'')
  const partial=r.groups.some(g=>!g.done||g.total==null||g.total>g.loaded||g.loaded===0)
