@@ -21,7 +21,8 @@ test('Dashboard, approved quote, page retrieval and result rendering',async t=>{
  global.fetch=(path,opts)=>real(root+path,opts)
  const nodes={}
  function make(id){
- const node={id,setAttribute(k,v){this[k]=v},focus(){},hidden:false,value:'',style:{},dataset:{},showModal(){this.open=true},close(){this.open=false},
+ const classes=new Set()
+ const node={id,classList:{toggle(k){if(classes.delete(k))return false;classes.add(k);return true}},setAttribute(k,v){this[k]=v},focus(){},hidden:false,value:'',style:{},dataset:{},showModal(){this.open=true},close(){this.open=false},
  set innerHTML(s){this.html=s;for(const m of s.matchAll(/\sid=["']?([a-zA-Z0-9_-]+)/g))make(m[1])},get innerHTML(){return this.html||''}}
  nodes[id]=node;return node
  }
@@ -50,6 +51,7 @@ test('Dashboard, approved quote, page retrieval and result rendering',async t=>{
  await jobsApi.tick()
  await wait(()=>nodes.resume)
  assert.equal(charges,1)
+ assert.match(nodes.resume.textContent,/1 more/)
  await nodes.resume.onclick()
  assert.match(nodes.body.innerHTML,/2 available/)
  await nodes.approve.onclick()
@@ -59,4 +61,12 @@ test('Dashboard, approved quote, page retrieval and result rendering',async t=>{
  assert.doesNotMatch(nodes.tabs.innerHTML,/Keyword gaps|>Compare</)
  assert.equal(nodes.side.hidden,true)
  assert.match(nodes.page.textContent,/of 2/)
+ assert.match(nodes.rows.innerHTML,/data-label="Rank"/)
+ assert.match(nodes.sortField.innerHTML,/Sort by Volume/)
+ nodes.switchView.onclick()
+ assert.equal(nodes.switchView.textContent,"Cards")
+ nodes.switchView.onclick()
+ assert.equal(nodes.switchView.textContent,"Table")
+ nodes.tools.onclick()
+ assert.equal(nodes.tools["aria-expanded"],"true")
 })

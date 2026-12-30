@@ -7,10 +7,10 @@
 <div class=row><h1 id=title>Search visibility</h1><select id=mode class=push aria-label="Research tool"></select></div>
 <form id=search>
 <div class="row inputs">
-<label id=abox><b id=siteBadge hidden>A</b><input aria-label="Website URL" id=a placeholder="Website URL" required></label>
+<label id=abox><b id=siteBadge hidden>A</b><input aria-label="Website URL" autocapitalize=none spellcheck=false inputmode=url id=a placeholder="Website URL" required></label>
 <button type=button id=compare aria-expanded="false" aria-controls="bbox">+ Compare sites</button>
 <button hidden id=swap type=button title="Swap domains">⇄</button>
-<label hidden id=bbox><b>B</b><input aria-label="Website B" id=b placeholder="Competitor URL"></label>
+<label hidden id=bbox><b>B</b><input aria-label="Website B" autocapitalize=none spellcheck=false inputmode=url id=b placeholder="Competitor URL"></label>
 <label id=querybox hidden><input aria-label="Keyword" id=query placeholder="Search keyword"></label>
 <label id=citybox hidden><input aria-label="Maps location" id=city value="Bakersfield,California,United States"></label>
 <select id=market aria-label=Market><option value=2840>US · English</option><option value=2124>CA · English</option><option value=2826>UK · English</option><option value=2036>AU · English</option></select>
@@ -26,15 +26,20 @@
 <nav id=tabs></nav>
 <div class=filters id=filters>
 <input type=search placeholder="Filter results" id=q aria-label="Filter">
+<button class=phone id=tools aria-expanded="false" aria-controls="toolsPanel">Filters &amp; CSV</button>
+<div id=toolsPanel>
 <select id=side><option value="">Both sites</option><option>A</option><option>B</option></select>
 <select id=match><option value=b>B only</option><option value=a>A only</option><option value=ahead>B ranks higher</option><option value=both>Shared</option></select>
 <select id=intent><option value="">All intents</option><option>commercial</option><option>transactional</option><option>informational</option><option>navigational</option></select>
 <select id=movement><option value="">Rank change</option><option>New</option><option>Improved</option><option>Declined</option><option>Stable</option><option>Lost</option></select>
-<button id=advanced>More filters</button><button id=clear>Reset</button><button id=columns>Columns</button><button class=push id=export>↓ View CSV</button><button id=chosen disabled>Selected CSV</button>
+<button id=advanced>More filters</button><button id=clear>Reset</button><button id=columns>Columns</button><button class=push id=export>↓ View CSV</button><button id=chosen disabled>Selected CSV</button></div>
 </div>
 <div class=filters id=extra hidden><input type=number id=minRank placeholder="Min rank"><input type=number id=maxRank placeholder="Max rank"><input id=volume type=number placeholder="Min volume"><input type=number id=difficulty placeholder="Max KD"><input type=number id=minCpc placeholder="Min CPC"><input type=number id=maxCpc placeholder="Max CPC"><label><input type=checkbox id=long> 3+ words</label></div>
-<div class=scroll><table><thead id=head></thead><tbody id=rows></tbody></table></div>
-<footer><span id=coverage></span><span class=push></span><button id=prev>‹</button><span id=page></span><button id=next>›</button><select id=size><option>25</option><option selected>50</option><option>100</option><option>200</option></select></footer>
+<div class=phone id=layout>
+<select id=sortField aria-label="Sort results"></select><button id=direction aria-label="Reverse sort direction">↑</button><button id=switchView>Table</button>
+</div>
+<div class=scroll id=results><table><thead id=head></thead><tbody id=rows></tbody></table></div>
+<footer><span id=coverage></span><span class=push></span><button aria-label="Previous page" id=prev>‹</button><span id=page></span><button aria-label="Next page" id=next>›</button><select aria-label="Rows per page" id=size><option>25</option><option selected>50</option><option>100</option><option>200</option></select></footer>
 </section>
 <details><summary>Reading your reports</summary>
 <p>Rank compares results of the same type. Movement compares absolute positions across all result types. Volume and clicks are monthly estimates. Ad sightings and traffic value cannot disclose exact spend, bids or conversions. Missing data is shown as a dash.</p>

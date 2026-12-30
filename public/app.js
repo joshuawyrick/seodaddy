@@ -139,6 +139,12 @@ async function render(){
  hidden('report',live)
  const can=['paused','review','failed','blocked'].includes(r.status)&&!r.unknown
  $('info').innerHTML='<b>'+esc(title(c))+'</b> '+esc(r.status)+' · '+money(r.reported)+' reported'+(r.cost!==r.reported?' · '+money(r.cost)+' incl. reserves':'')+'<span class=push></span>'+(live?button('pause','Pause')+button('cancelJob','Cancel'):can?button('resume','Review remaining '+money(r.remaining),'blue'):'')+(!live?button('refresh','Refresh data')+button('remove','Delete report'):'')
+ if(r.status==='review'&&can){
+  const loaded=r.groups.reduce((n,g)=>n+g.loaded,0)
+  const available=r.groups.reduce((n,g)=>n+g.goal,0)
+  $('resume').textContent='Review cost for '+num(available-loaded)+' more · '+money(r.remaining)
+  $('info').insertAdjacentHTML?.('beforeend','<strong class="preview">'+num(loaded)+' of '+num(available)+' keyword rows loaded. Approve the remaining cost to load the rest.</strong>')
+ }
  $('error').textContent=r.error||''
  const groups=r.groups.map(g=>(c.b?g.side+' · ':'')+label[g.kind]+' '+g.loaded+' / '+(g.total??g.goal)+(g.progress?' · '+g.progress.pages_crawled+' crawled':''))
  const partial=r.groups.some(g=>!g.done||g.total==null||g.total>g.loaded||g.loaded===0)
@@ -213,10 +219,25 @@ function cell(k,row){
  if(k==='intent')return '<span class="pill '+esc(x[0]?.toUpperCase())+'">'+esc(x)+'</span>'
  if(k==='kd'||k==='change')return '<b class="'+(k==='kd'?x<30?'good':x>=60?'bad':'sky':x>0?'good':x<0?'bad':'')+'">'+num(x)+'</b>'
  if(k==='cpc'||k==='value')return '$'+num(x)
- if(k==='keyword')return '<button class="star '+(data.library.stars.some(a=>a.term===x&&a.market===report.cfg.market)?'on':'')+'" data-star="1">★</button><b class=sky>'+esc(x)+'</b>'
+ if(k==='keyword')return '<button class="star '+(data.library.stars.some(a=>a.term===x&&a.market===report.cfg.market)?'on':'')+'" aria-label="Save or edit keyword" data-star="1">★</button><b class=sky>'+esc(x)+'</b>'
  if(k==='business'&&report.cfg.business&&x.toLowerCase().includes(report.cfg.business.toLowerCase()))return '<b class=good>'+esc(x)+'</b>'
  return num(x)
 }
+function columnName(k){return esc(view==='overlap'&&k.endsWith('B')?k.slice(0,-1)+' paid':view==='overlap'&&k.endsWith('A')?k.slice(0,-1)+' organic':names[k]||k.replace(/([A-Z])/g,' $1').replace(/^./,s=>s.toUpperCase()))}
+$('tools').onclick=()=>{
+ const open=$('toolsPanel').classList.toggle('open')
+ $('tools').setAttribute('aria-expanded',String(open))
+ $('tools').textContent=open?'Hide controls':'Filters & CSV'
+}
+$('switchView').onclick=()=>{
+ const table=$('results').classList.toggle('wide')
+ $('switchView').textContent=table?'Cards':'Table'
+}
+$('sortField').onchange=()=>{
+ sort=v('sortField');asc=sort.startsWith('rank')||['label','seq','best'].includes(sort)
+ offset=0;draw()
+}
+$('direction').onclick=()=>{asc=!asc;offset=0;draw()}
 async function draw(){
  const stamp=++version;tabs()
  const result=await api('rows',filter());if(stamp!==version)return
@@ -228,8 +249,15 @@ async function draw(){
  if(!report.cfg.b)cols=cols.filter(k=>k!=='side')
  const keys=cols.filter(k=>!(pref.hide||['answer','copy','description','features','longTail','title','absolute','previousAbsolute','competition','featured']).includes(k))
  const agg=view==='pages'
- $('head').innerHTML='<tr><th>'+(agg?'':'<input aria-label="Select page" id=pick type=checkbox>')+'</th>'+keys.map(k=>'<th data-col="'+k+'" style="width:'+(Number(pref[k])||130)+'px">'+esc(view==='overlap'&&k.endsWith('B')?k.slice(0,-1)+' paid':view==='overlap'&&k.endsWith('A')?k.slice(0,-1)+' organic':names[k]||k.replace(/([A-Z])/g,' $1').replace(/^./,s=>s.toUpperCase()))+(k===sort?asc?' ↑':' ↓':'')+'</th>').join('')+'</tr>'
- $('rows').innerHTML=found.map((row,i)=>'<tr data-row="'+i+'"><td>'+(agg?'':'<input type=checkbox aria-label="Select row" '+(selected.has(row.key)?'checked':'')+'>')+'</td>'+keys.map(k=>'<td title="'+esc(row[k])+'">'+cell(k,row)+'</td>').join('')+'</tr>').join('')||'<tr><td colspan="40" class=setup>No results for these filters or this coverage.</td></tr>'
+ const sortKey=k=>k==='keyword'?'label':k
+ $('sortField').innerHTML='<option value="seq">Default order</option>'+keys.map(k=>'<option value="'+esc(sortKey(k))+'">Sort by '+columnName(k)+'</option>').join('')
+ $('sortField').value=sort
+ $('direction').textContent=asc?'↑':'↓'
+ const highlights=['keyword','rank','rankA','rankB','volume','clicks','kd','cpc','intent','side','url','opportunity']
+ const compact=keys.includes('keyword')
+ const attrs=keys.map((k,i)=>' data-label="'+columnName(k)+'" class="'+(i===0||k==='keyword'?'lead ': '')+(compact&&!highlights.includes(k)&&i>0?'secondary ':'')+(k.startsWith('url')?'linkCell':'')+'"')
+ $('head').innerHTML='<tr><th>'+(agg?'':'<input aria-label="Select page" id=pick type=checkbox>')+'</th>'+keys.map(k=>'<th data-col="'+k+'" style="width:'+(Number(pref[k])||130)+'px">'+columnName(k)+(k===sort?asc?' ↑':' ↓':'')+'</th>').join('')+'</tr>'
+ $('rows').innerHTML=found.map((row,i)=>'<tr data-row="'+i+'"><td>'+(agg?'':'<input type=checkbox aria-label="Select row" '+(selected.has(row.key)?'checked':'')+'>')+'</td>'+keys.map((k,j)=>'<td'+attrs[j]+' title="'+esc(row[k])+'">'+cell(k,row)+'</td>').join('')+'</tr>').join('')||'<tr><td colspan="40" class=setup>No results for these filters or this coverage.</td></tr>'
  $('page').textContent=(total?offset+1:0)+'–'+(offset+found.length)+' of '+num(total)
  $('prev').disabled=!offset;$('next').disabled=offset+found.length>=total
  $('graph').innerHTML=channel==='history'?graph([...found].sort((a,b)=>a.month.localeCompare(b.month)),['organic','paid','keywords']):''
@@ -282,8 +310,13 @@ $('advanced').onclick=()=>$('extra').hidden=!$('extra').hidden
 let delay
 for(const k of [...filters,'long'])$(k).oninput=()=>{offset=0;selected.clear();clearTimeout(delay);delay=setTimeout(draw,220)}
 $('clear').onclick=()=>{reset();draw()}
-$('next').onclick=()=>{offset+=+v('size');draw()}
-$('prev').onclick=()=>{offset=Math.max(0,offset-v('size'));draw()}
+async function pageTurn(){
+ await draw()
+ $('results').scrollTop=0
+ if(window.matchMedia('(max-width: 760px)').matches)$('layout').scrollIntoView({block:'start'})
+}
+$('next').onclick=()=>{offset+=+v('size');pageTurn()}
+$('prev').onclick=()=>{offset=Math.max(0,offset-v('size'));pageTurn()}
 $('export').onclick=()=>api('csv',filter(),true)
 $('chosen').onclick=()=>api('csv',{...filter(),selected:[...selected]},true)
 $('home').onclick=async()=>{fill({mode:'domain',channel:'organic',limit:'all',b:'',project:''});report=null;clearTimeout(timer);await dashboard()}
