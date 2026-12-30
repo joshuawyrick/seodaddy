@@ -11,7 +11,7 @@ test('Dashboard, approved quote, page retrieval and result rendering',async t=>{
  const jobsApi=jobs(db,async(path,x)=>{
   if(!x)return {result:{money:{balance:100}}}
   charges++
-  return {cost:12120,result:{total_count:2,metrics:{organic:{count:2,etv:38}},items:[{keyword_data:{keyword:'boots '+x.offset,keyword_info:{search_volume:250}},ranked_serp_element:{serp_item:{rank_group:1}}}]}}
+  return {cost:12120,result:{total_count:2,metrics:{organic:{count:2,etv:38}},items:[{keyword_data:{keyword:'boots '+x.offset,keyword_properties:{keyword_difficulty:0},keyword_info:{search_volume:250}},ranked_serp_element:{serp_item:{rank_group:1}}}]}}
  })
  const s=createServer(db,jobsApi,{ready:true,owner:async()=>true})
  await new Promise(resolve=>s.listen(0,'127.0.0.1',resolve))
@@ -45,6 +45,7 @@ test('Dashboard, approved quote, page retrieval and result rendering',async t=>{
  nodes.search.onsubmit({preventDefault(){}})
  await wait(()=>nodes.approve)
  assert.match(nodes.body.innerHTML,/0.01212/)
+ assert.ok(nodes.body.innerHTML.includes('$0.00 extra'))
  assert.doesNotMatch(nodes.body.innerHTML,/stale.example.com/)
  assert.equal(charges,0)
  await nodes.approve.onclick()
@@ -62,6 +63,9 @@ test('Dashboard, approved quote, page retrieval and result rendering',async t=>{
  assert.equal(nodes.side.hidden,true)
  assert.match(nodes.page.textContent,/of 2/)
  assert.match(nodes.rows.innerHTML,/data-label="Rank"/)
+ assert.match(nodes.rows.innerHTML,/data-label="PKD"/)
+ assert.match(nodes.rows.innerHTML,/data-label="Opportunity"/)
+ assert.equal(nodes.scoreGuide.hidden,false)
  assert.match(nodes.sortField.innerHTML,/Sort by Volume/)
  nodes.switchView.onclick()
  assert.equal(nodes.switchView.textContent,"Cards")

@@ -126,3 +126,7 @@ h1{margin:0;font-size:29px}#hero select{color:#14243a}#hero #mode,.low select{co
  #report .filters #toolsPanel button{white-space:normal}
  #toolsPanel .push{margin:0}
 }
+
+#scoreGuide{margin:0;padding:0 16px;border-bottom:1px solid #e8edf4;background:#f6f9ff}
+#scoreGuide summary{padding:11px 0;font-weight:600;color:#244c9f;line-height:1.55}
+#scoreGuide p{max-width:85ch;margin:0 0 12px}

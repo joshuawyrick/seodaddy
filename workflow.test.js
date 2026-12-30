@@ -142,3 +142,39 @@ test('Cross-device library, usage CSV, one-use downloads and HTTP query flow',as
  const res=await get();assert.equal(res.status,200);assert.ok((await res.text()).includes(r.id));assert.equal((await get()).status,410)
  }
 })
+
+test('Organic estimates use each site’s position, preserve zero and missing data, sort and export archived rows',async t=>{
+ const {insert}=await import('./provider.js')
+ const db=await database(':memory:')
+ t.after(()=>db.close())
+ const groups=['A','B'].map(side=>({kind:'organic',side,loaded:0}))
+ const r={id:'saved',cfg:{a:'a.test',b:'b.test',market:2840},groups,created:0,reported:0,status:'done'}
+ const item=(keyword,rank,kd=0,volume=720,intent='commercial')=>({
+  keyword_data:{keyword,keyword_info:{search_volume:volume},keyword_properties:{keyword_difficulty:kd},search_intent_info:{main_intent:intent}},
+  ranked_serp_element:{serp_item:{rank_group:rank}}
+ })
+ await insert(db.query,r,groups[0],[item('shared',12),item('missing',12,null),item('top',1),item('brand',70,0,720,'navigational'),item('unknown',null),item('no demand data',18,7,null),item('max',100,100,500,'navigational')])
+ await insert(db.query,r,groups[1],[item('shared',60),item('exclusive',11)])
+ const readRows=async f=>(await list(db.query,r,{channel:'organic',...f})).rows
+ const rows=await readRows({view:'opportunities',sort:'opportunity'})
+ assert.equal(rows[0].keyword,'shared')
+ const [a]=rows
+ assert.deepEqual([a.kd,a.pkd,a.pkdB,a.opportunity,a.opportunityB],[0,2,45,82,57])
+ const by=k=>rows.find(x=>x.keyword===k)
+ for(const k of ['missing','unknown','exclusive'])assert.deepEqual([by(k).pkd,by(k).opportunity],[null,null])
+ assert.equal(by('exclusive').pkdB,1)
+ assert.equal(by('brand').pkd,60)
+ assert.equal(by('max').pkd,100)
+ assert.equal(by('no demand data').opportunity,null)
+ assert.ok(by('top').opportunity<a.opportunity)
+ assert.equal((await readRows({sort:'pkd',size:1}))[0].pkd,100)
+ assert.equal((await readRows({view:'comparison',sort:'pkdB',size:1}))[0].pkdB,45)
+ for(const f of [{all:true},{channel:'organic',view:'comparison',sort:'opportunity'}]){
+  const lines=[]
+  for await(const line of exportReport(db.query,r,f))lines.push(line)
+  const [header,...values]=lines
+  const shared=values.find(row=>row[header.indexOf('keyword')]==='shared')
+  assert.deepEqual(['kd','pkd','opportunity'].map(k=>shared[header.indexOf(k)]),[0,2,82])
+  if(!f.all)assert.equal(shared[header.indexOf('pkdB')],45)
+ }
+})

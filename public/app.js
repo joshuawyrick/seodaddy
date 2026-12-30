@@ -105,7 +105,8 @@ async function quote(scheduled=false,resume=null){
  const n=g.goal-g.loaded
  return '<div class="item row"><b>'+(z.cfg.b?esc(g.side)+' · ':'')+esc(label[g.kind])+'</b><span>'+(g.total!=null?num(g.total)+' available · ':'')+num(n)+' '+(g.kind==='crawl'?'pages':'requested')+' · '+(g.kind==='crawl'?'asynchronous':Math.ceil(n/1000)+' call(s)')+'</span><span class=push>'+money(g.estimated??(z.total/z.groups.length))+'</span></div>'
  }).join('')
- show('<h2>'+(scheduled?'Approve monitoring':count?'Check keyword counts':'Review cost')+'</h2><p>'+esc(title(z.cfg))+'</p>'+lines+'<p class=price>'+money(z.total)+' estimated '+(scheduled?'per run':'charge')+'</p><p>Balance '+money(acct.balance)+' → '+money(acct.balance-z.total)+'</p>'+(resume?'<p>Including earlier charges · '+money(z.total+resume.cost)+'</p>':'')+(count?'<p class=notice>One paid row per domain and channel. You will approve the remaining cost separately.</p>':'')+(scheduled?'<label>Frequency<select id=interval><option value=1>Daily</option><option value=7>Weekly</option><option value=30>Every 30 days</option></select></label><label>Total schedule budget, USD<input type=number id=budget min=.001 step=.001></label><p>First check runs after one interval. Stop future runs in API costs.</p>':'')+'<p class=muted>Standard rates. Actual charges may vary. No automatic retries.</p>'+(z.cached&&!scheduled?'<p>'+button('cached','Open prior report free')+' · '+date(z.cached.created)+'</p>':'')+button('approve',scheduled?'Authorize recurring charges':z.cached?'Approve paid refresh':'Approve & run','blue')+' '+button('cancel','Cancel'))
+ const scoring=z.groups.some(g=>g.kind==='organic')?'<p class=notice>Personalized KD + Keyword Opportunity Score <b>· $0.00 extra</b><br>Calculated from the organic rows you load. No extra API calls.</p>':''
+ show('<h2>'+(scheduled?'Approve monitoring':count?'Check keyword counts':'Review cost')+'</h2><p>'+esc(title(z.cfg))+'</p>'+lines+scoring+'<p class=price>'+money(z.total)+' estimated '+(scheduled?'per run':'charge')+'</p><p>Balance '+money(acct.balance)+' → '+money(acct.balance-z.total)+'</p>'+(resume?'<p>Including earlier charges · '+money(z.total+resume.cost)+'</p>':'')+(count?'<p class=notice>One paid row per domain and channel. You will approve the remaining cost separately.</p>':'')+(scheduled?'<label>Frequency<select id=interval><option value=1>Daily</option><option value=7>Weekly</option><option value=30>Every 30 days</option></select></label><label>Total schedule budget, USD<input type=number id=budget min=.001 step=.001></label><p>First check runs after one interval. Stop future runs in API costs.</p>':'')+'<p class=muted>Standard rates. Actual charges may vary. No automatic retries.</p>'+(z.cached&&!scheduled?'<p>'+button('cached','Open prior report free')+' · '+date(z.cached.created)+'</p>':'')+button('approve',scheduled?'Authorize recurring charges':z.cached?'Approve paid refresh':'Approve & run','blue')+' '+button('cancel','Cancel'))
  $('cancel').onclick=close
  if($('cached'))$('cached').onclick=()=>openReport(z.cached.id)
  $('approve').onclick=()=>guard(async()=>{
@@ -194,6 +195,7 @@ function tabs(){
   $('search').scrollIntoView({block:'center'})
   $('run').focus()
  }
+ hidden('scoreGuide',channel!=='organic'||view==='pages')
  $('all').onclick=()=>api('csv',{id:report.id,all:true},true)
  hidden('side',!report.cfg.b||['comparison','gaps','overlap','opportunities','prospects'].includes(view))
  hidden('match',view!=='gaps')
@@ -210,6 +212,12 @@ $('tabs').onclick=e=>{
  if(channel==='history')$('side').value='A'
  draw()
 }
+function scoreName(k){
+ const paired=report.cfg.b&&['comparison','opportunities','gaps'].includes(view)
+ const key={pkd:'PKD',opportunity:'Opportunity',pkdB:'PKD B',opportunityB:'Opportunity B'}[k]
+ if(!key||channel!=='organic')return names[k]
+ return key+(paired&&!k.endsWith('B')?' A':'')
+}
 const names={rankA:'Rank A',rankB:'Rank B',cpc:'CPC',kd:'KD',clicks:'Est. clicks',url:'Landing page',value:'Traffic value',opportunity:'Score',previousAbsolute:'Prior abs.',change:'Δ abs.',h1:'H1',urlA:'URL A',urlB:'URL B'}
 const prefKey=()=>channel+'-'+view
 function cell(k,row){
@@ -217,13 +225,18 @@ function cell(k,row){
  if(x==null)return '—'
  if(['url','urlA','urlB','destination','page'].includes(k)&&/^https?:\/\//i.test(x))return '<a class=url target=_blank rel="noopener noreferrer" href="'+esc(x)+'">'+esc(String(x).replace(/^https?:\/\//,''))+' ↗</a>'
  if(k==='intent')return '<span class="pill '+esc(x[0]?.toUpperCase())+'">'+esc(x)+'</span>'
+ if(channel==='organic'&&['pkd','pkdB','opportunity','opportunityB'].includes(k)){
+  const difficulty=k.startsWith('pkd')
+  const color=difficulty?(x<30?'good':x>=60?'bad':'sky'):(x>=70?'good':x<40?'bad':'sky')
+  return '<b class="'+color+'" title="'+(difficulty?'Personalized Keyword Difficulty · lower is easier':'Keyword Opportunity Score · higher is better')+'">'+num(x)+'</b>'
+ }
  if(k==='kd'||k==='change')return '<b class="'+(k==='kd'?x<30?'good':x>=60?'bad':'sky':x>0?'good':x<0?'bad':'')+'">'+num(x)+'</b>'
  if(k==='cpc'||k==='value')return '$'+num(x)
  if(k==='keyword')return '<button class="star '+(data.library.stars.some(a=>a.term===x&&a.market===report.cfg.market)?'on':'')+'" aria-label="Save or edit keyword" data-star="1">★</button><b class=sky>'+esc(x)+'</b>'
  if(k==='business'&&report.cfg.business&&x.toLowerCase().includes(report.cfg.business.toLowerCase()))return '<b class=good>'+esc(x)+'</b>'
  return num(x)
 }
-function columnName(k){return esc(view==='overlap'&&k.endsWith('B')?k.slice(0,-1)+' paid':view==='overlap'&&k.endsWith('A')?k.slice(0,-1)+' organic':names[k]||k.replace(/([A-Z])/g,' $1').replace(/^./,s=>s.toUpperCase()))}
+function columnName(k){return esc(view==='overlap'&&k.endsWith('B')?k.slice(0,-1)+' paid':view==='overlap'&&k.endsWith('A')?k.slice(0,-1)+' organic':scoreName(k)||k.replace(/([A-Z])/g,' $1').replace(/^./,s=>s.toUpperCase()))}
 $('tools').onclick=()=>{
  const open=$('toolsPanel').classList.toggle('open')
  $('tools').setAttribute('aria-expanded',String(open))
@@ -234,7 +247,7 @@ $('switchView').onclick=()=>{
  $('switchView').textContent=table?'Cards':'Table'
 }
 $('sortField').onchange=()=>{
- sort=v('sortField');asc=sort.startsWith('rank')||['label','seq','best'].includes(sort)
+ sort=v('sortField');asc=sort.startsWith('rank')||sort.startsWith('pkd')||sort==='kd'||['label','seq','best'].includes(sort)
  offset=0;draw()
 }
 $('direction').onclick=()=>{asc=!asc;offset=0;draw()}
@@ -244,7 +257,7 @@ async function draw(){
  found=result.rows;total=result.count
  const set=new Set(found.flatMap(Object.keys))
  const pref=data.library.prefs[prefKey()]||{}
- const order=['keyword','business','question','site','side','intent','rankA','rankB','rank','change','volume','kd','cpc','clicks','url','opportunity','movement']
+ const order=['keyword','business','question','site','side','intent','rankA','rankB','rank','change','volume','kd','pkd','pkdB','opportunity','opportunityB','cpc','clicks','url','movement']
  cols=[...new Set([...order.filter(k=>set.has(k)),...set])].filter(k=>!['key','months','providerItem'].includes(k))
  if(!report.cfg.b)cols=cols.filter(k=>k!=='side')
  const keys=cols.filter(k=>!(pref.hide||['answer','copy','description','features','longTail','title','absolute','previousAbsolute','competition','featured']).includes(k))
@@ -253,7 +266,7 @@ async function draw(){
  $('sortField').innerHTML='<option value="seq">Default order</option>'+keys.map(k=>'<option value="'+esc(sortKey(k))+'">Sort by '+columnName(k)+'</option>').join('')
  $('sortField').value=sort
  $('direction').textContent=asc?'↑':'↓'
- const highlights=['keyword','rank','rankA','rankB','volume','clicks','kd','cpc','intent','side','url','opportunity']
+ const highlights=['keyword','rank','rankA','rankB','volume','clicks','kd','pkd','pkdB','opportunityB','cpc','intent','side','url','opportunity']
  const compact=keys.includes('keyword')
  const attrs=keys.map((k,i)=>' data-label="'+columnName(k)+'" class="'+(i===0||k==='keyword'?'lead ': '')+(compact&&!highlights.includes(k)&&i>0?'secondary ':'')+(k.startsWith('url')?'linkCell':'')+'"')
  $('head').innerHTML='<tr><th>'+(agg?'':'<input aria-label="Select page" id=pick type=checkbox>')+'</th>'+keys.map(k=>'<th data-col="'+k+'" style="width:'+(Number(pref[k])||130)+'px">'+columnName(k)+(k===sort?asc?' ↑':' ↓':'')+'</th>').join('')+'</tr>'
@@ -282,7 +295,8 @@ $('rows').onclick=async e=>{
  const term=row.keyword||row.business||row.query
  let trend=[]
  if(term)trend=await api('trend',{term,channel,market:report.cfg.market,city:report.cfg.city,query:report.cfg.query})
- show('<h2>'+esc(term||'Result details')+'</h2>'+Object.entries(row).filter(([k,x])=>x!=null&&!['months','key','keyword'].includes(k)).map(([k,x])=>'<div class=item><b>'+esc(names[k]||k)+'</b> · '+cell(k,row)+'</div>').join('')+
+ const explanation=channel==='organic'?'<p class=notice>PKD estimates top-10 difficulty for each site. Lower is easier. Opportunity favors high-demand terms just outside the top 10. Higher is better. Both use the saved snapshot.</p>':''
+ show('<h2>'+esc(term||'Result details')+'</h2>'+explanation+Object.entries(row).filter(([k,x])=>x!=null&&!['months','key','keyword'].includes(k)).map(([k,x])=>'<div class=item><b>'+esc(scoreName(k)||k)+'</b> · '+cell(k,row)+'</div>').join('')+
  (row.months?.length?graph(row.months.map(([month,volume])=>({month,volume})),['volume']):'')+
  (trend.length?'<h3>Previous observations</h3>'+trend.map(t=>'<p>'+esc(t.date)+' · '+esc(t.site||report.cfg.city)+' · Rank '+num(t.rank)+'</p>').join(''):'')+
  '<details><summary>Provider fields</summary><pre>'+esc(JSON.stringify(detail.raw,null,2))+'</pre></details>')
@@ -290,11 +304,11 @@ $('rows').onclick=async e=>{
 $('head').onclick=e=>{
  let k=e.target.dataset.col;if(!k)return
  if(k==='keyword')k='label'
- asc=sort===k?!asc:k.startsWith('rank');sort=k;offset=0;draw()
+ asc=sort===k?!asc:k.startsWith('rank')||k.startsWith('pkd')||k==='kd';sort=k;offset=0;draw()
 }
 $('columns').onclick=()=>{
  const pref=data.library.prefs[prefKey()]||{}
- show('<h2>Table columns</h2>'+cols.map(k=>'<label class=line><input type=checkbox data-key="'+k+'" '+($('head').querySelector('[data-col="'+k+'"]')?'checked':'')+'>'+esc(names[k]||k)+' <input type=number min=55 max=850 value="'+(Number(pref[k])||130)+'" aria-label="Column width"> px</label>').join('')+button('apply','Save layout','blue'))
+ show('<h2>Table columns</h2>'+cols.map(k=>'<label class=line><input type=checkbox data-key="'+k+'" '+($('head').querySelector('[data-col="'+k+'"]')?'checked':'')+'>'+esc(scoreName(k)||k)+' <input type=number min=55 max=850 value="'+(Number(pref[k])||130)+'" aria-label="Column width"> px</label>').join('')+button('apply','Save layout','blue'))
  $('apply').onclick=async()=>{
  const hide=[]
  for(const el of $('body').querySelectorAll('[data-key]')){

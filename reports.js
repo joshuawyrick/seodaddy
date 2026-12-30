@@ -8,6 +8,21 @@ function fieldSort(engine,key){
  return extraNumbers.has(key)?'CAST('+field+' AS DOUBLE PRECISION)':field
 }
 const numeric={rank:'position_n',volume:'vol',kd:'difficulty',cpc:'cpc',clicks:'clicks',opportunity:'points',intent:'intent',movement:'movement',url:'address'}
+// Compute at read time so archived reports, paginated sorts and exports agree.
+// Only internal SQL aliases enter this function. No query input is interpolated.
+function organicScores(alias,suffix=''){
+ const rank=alias+'.position_n',kd=alias+'.difficulty',v=alias+'.vol',intent=alias+'.intent'
+ const gap='(CASE WHEN '+rank+'<=10 THEN 0 WHEN '+rank+'>=60 THEN 50 ELSE '+rank+'-10 END)'
+ const pkd=`(CASE WHEN ${rank}>0 AND ${kd} BETWEEN 0 AND 100 THEN
+  CAST(FLOOR(0.5+0.40*${kd}+0.90*${gap}+
+  CASE WHEN ${intent}='navigational' AND ${rank}>10 THEN 15 ELSE 0 END) AS INTEGER) END)`
+ const kos=`(CASE WHEN ${v}>=0 THEN CAST(FLOOR(0.5+(
+  35.0*${v}/(${v}+500.0)+0.30*(100-${pkd})+
+  CASE ${intent} WHEN 'transactional' THEN 20 WHEN 'commercial' THEN 17 WHEN 'informational' THEN 11 WHEN 'navigational' THEN 6 ELSE 10 END+
+  CASE WHEN ${rank}<=10 THEN 0 WHEN ${rank}<=20 THEN 15 WHEN ${rank}<=40 THEN 9 ELSE 3 END
+ )*CASE WHEN ${rank}<=3 THEN 0.25 WHEN ${rank}<=10 THEN 0.65 ELSE 1 END) AS INTEGER) END)`
+ return ', '+pkd+' AS sd_pkd'+suffix+', '+kos+' AS sd_kos'+suffix
+}
 export function viewSQL(r,f={},engine){
  const channel=f.channel||r.groups[0].kind
  if(!r.groups.some(g=>g.kind===channel))throw Error('Invalid channel.')
@@ -19,7 +34,7 @@ export function viewSQL(r,f={},engine){
   if(f.q)add("LOWER(e.address) LIKE ?",'%'+f.q.toLowerCase()+'%')
   return {sql:'SELECT e.side,e.address,COUNT(*) AS terms,SUM(e.clicks) AS clicks,MIN(e.position_n) AS best FROM entries e WHERE '+where.join(' AND ')+' GROUP BY e.side,e.address',args,order:({terms:'terms',best:'best',url:'address',side:'side'})[f.sort]||'clicks',tie:'side,address',aggregate:true}
  }
- if(['comparison','gaps','overlap','opportunities'].includes(f.view)){
+ if(['comparison','gaps','overlap'].includes(f.view)||(f.view==='opportunities'&&r.cfg.b)){
   if(!['organic','paid'].includes(channel))throw Error('Select organic or paid keywords.')
   merge=true
   const overlap=f.view==='overlap'
@@ -29,7 +44,8 @@ export function viewSQL(r,f={},engine){
   args.splice(0,args.length,r.id,channel,r.id,right,r.id,channel,r.id,right)
   where.splice(0,where.length,'1=1')
   const cte="WITH leftset AS ("+sub("A")+"), rightset AS ("+sub(overlap?"A":"B")+")"
-  from="("+cte+", pairs AS (SELECT x.term,x.seq ax,y.seq bx FROM leftset x LEFT JOIN rightset y ON x.term=y.term"+union+") SELECT COALESCE(a.seq,b.seq) seq,COALESCE(a.side,b.side) side,COALESCE(a.data,b.data) data,COALESCE(a.label,b.label) label,p.term,a.position_n ra,b.position_n rb,a.data da,b.data db,p.ax,p.bx,"+Object.values(numeric).map(k=>'COALESCE(a.'+k+',b.'+k+') '+k).join(',')+" FROM pairs p LEFT JOIN entries a ON a.rid=? AND a.channel=? AND a.side='A' AND a.seq=p.ax LEFT JOIN entries b ON b.rid=? AND b.channel=? AND b.side='"+(overlap?'A':'B')+"' AND b.seq=p.bx) e"
+  const scores=channel==='organic'?organicScores('a')+(overlap?'':organicScores('b','_b')):''
+  from="("+cte+", pairs AS (SELECT x.term,x.seq ax,y.seq bx FROM leftset x LEFT JOIN rightset y ON x.term=y.term"+union+") SELECT COALESCE(a.seq,b.seq) seq,COALESCE(a.side,b.side) side,COALESCE(a.data,b.data) data,COALESCE(a.label,b.label) label,p.term,a.position_n ra,b.position_n rb,a.data da,b.data db,p.ax,p.bx"+scores+","+Object.values(numeric).map(k=>'COALESCE(a.'+k+',b.'+k+') '+k).join(',')+" FROM pairs p LEFT JOIN entries a ON a.rid=? AND a.channel=? AND a.side='A' AND a.seq=p.ax LEFT JOIN entries b ON b.rid=? AND b.channel=? AND b.side='"+(overlap?'A':'B')+"' AND b.seq=p.bx) e"
   sorts.rankA='e.ra';sorts.rankB='e.rb';sorts.paidRank='e.rb'
   if(overlap||f.match==='both')where.push('e.ax IS NOT NULL AND e.bx IS NOT NULL')
   else if(f.match==='a')where.push('e.bx IS NULL')
@@ -56,6 +72,11 @@ export function viewSQL(r,f={},engine){
   if(!ids.length||ids.length>1000)throw Error('Select up to 1,000 rows or export the filtered view.')
   where.push("(e.side || ':' || CAST(e.seq AS TEXT)) IN ("+ids.map(()=>'?').join(',')+')');args.push(...ids)
  }
+ if(channel==='organic'){
+  if(!merge)fields+=organicScores('e')
+  sorts.pkd='sd_pkd';sorts.opportunity='sd_kos'
+  if(merge&&f.view!=='overlap'){sorts.pkdB='sd_pkd_b';sorts.opportunityB='sd_kos_b'}
+ }
  const sort=Object.hasOwn(sorts,f.sort)?sorts[f.sort]:fieldSort(engine,f.sort)
  return {sql:'SELECT '+fields+' FROM '+from+' WHERE '+where.join(' AND '),args,order:sort,tie:merge?'e.term':'e.side,e.seq',merge,channel}
 }
@@ -68,6 +89,11 @@ export function unpack(row,aggregate=false,raw=false){
   out={keyword:obj.keyword,rankA:row.ra,rankB:row.rb,clicksA:a?.clicks,clicksB:b?.clicks,urlA:a?.url,urlB:b?.url,...obj}
   delete out.rank
   out.opportunity=score(obj.volume,obj.kd,row.ra,obj.intent)
+ }
+ if(row.sd_pkd!==undefined){
+  out.pkd=row.sd_pkd
+  out.opportunity=row.sd_kos
+  if(row.sd_pkd_b!==undefined){out.pkdB=row.sd_pkd_b;out.opportunityB=row.sd_kos_b}
  }
  return {...out,...(raw?{providerItem:source}:{})}
 }

@@ -10,9 +10,12 @@ try{
  try{
   await db.transaction(async q=>{
    const r={id:probe,cfg:{mode:'domain'},groups:[{kind:'organic',side:'A',loaded:0},{kind:'organic',side:'B',loaded:0}]}
-   for(const g of r.groups)await insert(q,r,g,[{keyword_data:{keyword:'integration probe',keyword_info:{search_volume:300}},ranked_serp_element:{serp_item:{rank_group:3}}}])
-   const view=await list(q,r,{channel:'organic',view:'comparison',sort:'volume'})
-   assert.equal(view.rows[0].rankB,3)
+   for(const g of r.groups)await insert(q,r,g,[{keyword_data:{keyword:'integration probe',keyword_properties:{keyword_difficulty:0},keyword_info:{search_volume:300}},ranked_serp_element:{serp_item:{rank_group:g.side==='A'?12:60}}}])
+   const view=await list(q,r,{channel:'organic',view:'comparison',sort:'opportunity'})
+   assert.equal(view.rows[0].rankB,60)
+   assert.equal(view.rows[0].pkd,2)
+   assert.equal(view.rows[0].pkdB,45)
+   assert.ok(view.rows[0].opportunity>view.rows[0].opportunityB)
    assert.equal(view.count,1)
    throw end
   })

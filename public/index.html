@@ -24,6 +24,12 @@
 <div id=cards></div><div id=graph></div>
 <section id=report>
 <nav id=tabs></nav>
+<details id=scoreGuide hidden>
+<summary>KD &amp; PKD ↓ easier · Opportunity ↑ better · How scores work</summary>
+<p><b>KD</b> is DataForSEO’s keyword difficulty. <b>Personalized Keyword Difficulty (PKD)</b> estimates how hard it is for this site to reach the organic top 10. Up to 40 points come from KD, 45 from distance below rank 10 and 15 from navigational intent outside the top 10. Navigational searches may favor a specific brand.</p>
+<p><b>Keyword Opportunity Score</b> prioritizes potential gains. Demand contributes up to 35 points, ease based on PKD 30, search intent 20 and rank 15. Positions 11–20 get the biggest boost. Top 10 results are discounted because they already rank well.</p>
+<p>Both scores are SEODaddy estimates from 0 to 100, not probabilities. They use the report snapshot without extra API calls. They do not audit content or backlinks. A dash means insufficient data. A and B refer to the sites in search order.</p>
+</details>
 <div class=filters id=filters>
 <input type=search placeholder="Filter results" id=q aria-label="Filter">
 <button class=phone id=tools aria-expanded="false" aria-controls="toolsPanel">Filters &amp; CSV</button>
@@ -43,7 +49,7 @@
 </section>
 <details><summary>Reading your reports</summary>
 <p>Rank compares results of the same type. Movement compares absolute positions across all result types. Volume and clicks are monthly estimates. Ad sightings and traffic value cannot disclose exact spend, bids or conversions. Missing data is shown as a dash.</p>
-<p>Opportunity combines demand (35%), ease (30%), buying intent (20%) and ranking potential (15%). Gaps and backlink prospects use available rows only. A partial report may hide matches. Click any row for provider detail and available history.</p>
+<p>Organic reports include personalized difficulty and opportunity estimates at no extra cost. Gaps and backlink prospects use available rows only. A partial report may hide matches. Click any row for provider detail and available history.</p>
 <p>Enter your PIN in any browser to access reports. Reports persist in PostgreSQL. Estimates use published rates and may differ from actual charges. The DataForSEO ledger is authoritative.</p></details>
 </div></main>
 <dialog id=modal><button id=close>Close</button><div id=body></div></dialog>
